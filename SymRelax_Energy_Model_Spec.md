@@ -266,16 +266,20 @@ $\mathbf F_v=\mathbf F_v^{\mathrm{cen}}+\mathbf F_v^{\mathrm{ang}}$
 
 **A scalar deviation has no direction.** Whether $\delta_{c,i}^{2}$ (center-angle) or $(\alpha-\tau)^{2}$ (interior-angle), the deviation is a single number. The force direction does not come from the number itself; it comes from the *spatial gradient* of that number with respect to the vertex position:
 
-$$\mathbf F_{v}=-\nabla_{\mathbf r_v}\big(\text{scalar terms involving }\mathbf r_v\big)
+$$
+\mathbf F_{v}=-\nabla_{\mathbf r_v}\big(\text{scalar terms involving }\mathbf r_v\big)
 =-\frac{\partial(\text{deviation}^{2})}{\partial(\text{deviation})}\cdot\frac{\partial(\text{deviation})}{\partial\mathbf r_v}
-=-2(\text{deviation})\cdot\Big(\frac{\partial\text{deviation}}{\partial\mathbf r_v}\Big).$$
+=-2(\text{deviation})\cdot\Big(\frac{\partial\text{deviation}}{\partial\mathbf r_v}\Big).
+$$
 
 The first factor (magnitude & sign) is the scalar; the second factor (a geometric vector) is the direction.
 
 **Center-angle contribution — tangential, magnitude $\propto|\delta|/\rho$.** For a cell $c$ with local index $i$,
 
-$$\psi=\operatorname{azimuth}(\mathbf r_v-\mathbf O_c),\qquad
-\hat{\mathbf u}=\frac{\mathbf r_v-\mathbf O_c}{\rho},\qquad \rho=|\mathbf r_v-\mathbf O_c|.$$
+$$
+\psi=\operatorname{azimuth}(\mathbf r_v-\mathbf O_c),\qquad
+\hat{\mathbf u}=\frac{\mathbf r_v-\mathbf O_c}{\rho},\qquad \rho=|\mathbf r_v-\mathbf O_c|.
+$$
 
 The gradient of the azimuth is a *tangential* vector:
 
@@ -295,16 +299,20 @@ Three consequences, all visible from this formula:
 
 **Interior-angle contribution — along the angle-opening direction.** For each corner (one per cell-vertex) at $v$ with arms $\mathbf a,\mathbf b$ to the previous/next neighbours,
 
-$$\mathbf g_v=\frac{J\hat{\mathbf a}}{|\mathbf a|}-\frac{J\hat{\mathbf b}}{|\mathbf b|},
-\qquad \mathbf F^{\mathrm{corner}}_v=-2\kappa_a\,(\alpha-\tau_v)\,\mathbf g_v.$$
+$$
+\mathbf g_v=\frac{J\hat{\mathbf a}}{|\mathbf a|}-\frac{J\hat{\mathbf b}}{|\mathbf b|},
+\qquad \mathbf F^{\mathrm{corner}}_v=-2\kappa_a\,(\alpha-\tau_v)\,\mathbf g_v.
+$$
 
 The direction $\mathbf g_v$ points along the angle bisector (opening/closing the angle); the magnitude $\propto|\alpha-\tau_v|$. The same corner also couples to its two neighbouring vertices (§3.2.2), so each interior-angle contribution is scattered to three vertices.
 
 **Resultant = vector sum, no triangle, no target point.** For a degree-3 interior vertex shared by cells $c_1,c_2,c_3$ with local indices $i_1,i_2,i_3$ and three interior angles $\alpha_1,\alpha_2,\alpha_3$,
 
-$$\mathbf F_v=-\sum_{k=1}^{3}\Big[\,2\kappa_c\big(\delta_{c_k,i_k}\tfrac{1}{\rho_k}J\hat{\mathbf u}_k-\mathbf{shared}_{c_k}\big)\Big]
+$$
+\mathbf F_v=-\sum_{k=1}^{3}\Big[\,2\kappa_c\big(\delta_{c_k,i_k}\tfrac{1}{\rho_k}J\hat{\mathbf u}_k-\mathbf{shared}_{c_k}\big)\Big]
 \;-\;\sum_{k=1}^{3}\Big[\,2\kappa_a(\alpha_k-\tfrac{2\pi}{3})\,\mathbf g^{(k)}_v\Big]
-\;+\;\text{(neighbour-coupling terms)}.$$
+\;+\;\text{(neighbour-coupling terms)}.
+$$
 
 All center-angle and interior-angle gradient vectors are accumulated onto the shared vertex by `np.add.at` (energy.py). **The three rays / three deviations are never assembled into a triangle or an absolute target position** — that geometric construction is precisely what the energy version discards (§2.2). Instead, the three scalar energies are differentiated and their gradient vectors are added.
 
@@ -373,7 +381,7 @@ The force magnitude naturally shrinks as equilibrium is approached ($\mathbf F\p
 | Three optimal rays form a triangle; its centroid is the target point       | **No target point is generated**; instead a gradient-descent step on $\mathbf r_v$ replaces that closed-form step. Consequence: the radius is no longer directly constrained by $E_{\mathrm{cen}}$ (§2.2) |
 | Cancel the move if it increases $\sum\alpha^2$                             | The hard-constraint limit of $E_{\mathrm{ang}}$ ($\lambda\to\infty$) |
 | Boundary point moves toward the midpoint along the edge of the small angle | Steepest descent on the **full boundary interior-angle energy** $\tfrac12(\beta_1-\beta_2)^2+\tfrac12(\beta_1+\beta_2-\pi)^2$ on the 1-D boundary manifold, subject to the tangent-projection constraint (§4.2, taking the larger projection among the two boundary edges) |
-| Move serially in **descending** annealing-distance order                   | **Serial descending order** (Gauss–Seidel serial update in descending $|\mathbf F_v|$ order): vertices move one by one in descending force magnitude, each doing its own line search with the convexity guard localized to its incident cells. This aligns semantically with the geometric version's "descending annealing-distance" order; unlike the synchronous scheme — where one cell flipping non-convex vetoes the whole step globally and freezes large random networks — the serial scheme does not. |
+| Move serially in **descending** annealing-distance order                   | **Serial descending order** (Gauss–Seidel serial update in descending $\lvert\mathbf F_v\rvert$ order): vertices move one by one in descending force magnitude, each doing its own line search with the convexity guard localized to its incident cells. This aligns semantically with the geometric version's "descending annealing-distance" order; unlike the synchronous scheme — where one cell flipping non-convex vetoes the whole step globally and freezes large random networks — the serial scheme does not. |
 
 **Overall relationship**: the mathematical version = alternating minimization of $E_{\mathrm{cen}}$ (first fix the phase in closed form, then fix the target point analytically) + treating $E_{\mathrm{ang}}$ as a hard constraint; the energy version = **serial-descending (Gauss–Seidel) soft-weighted minimization** of $E_{\mathrm{cen}}+\lambda E_{\mathrm{ang}}$. **The two belong to the same family; no claim of full equivalence is made.**
 
@@ -782,16 +790,20 @@ $\mathbf F_v=\mathbf F_v^{\mathrm{cen}}+\mathbf F_v^{\mathrm{ang}}$
 
 **标量偏差本身没有方向。** 无论 $\delta_{c,i}^{2}$（中心角）还是 $(\alpha-\tau)^{2}$（内角），偏差只是一个数。力的方向不来自这个数本身，而来自这个数**对顶点位置的空间梯度**：
 
-$$\mathbf F_{v}=-\nabla_{\mathbf r_v}\big(\text{含 }\mathbf r_v\text{ 的标量项}\big)
+$$
+\mathbf F_{v}=-\nabla_{\mathbf r_v}\big(\text{含 }\mathbf r_v\text{ 的标量项}\big)
 =-\frac{\partial(\text{偏差}^{2})}{\partial(\text{偏差})}\cdot\frac{\partial(\text{偏差})}{\partial\mathbf r_v}
-=-2(\text{偏差})\cdot\Big(\frac{\partial\text{偏差}}{\partial\mathbf r_v}\Big).$$
+=-2(\text{偏差})\cdot\Big(\frac{\partial\text{偏差}}{\partial\mathbf r_v}\Big).
+$$
 
 第一因子（大小与符号）是标量；第二因子（一个几何向量）才是方向。
 
 **中心角贡献 —— 切向，大小 $\propto|\delta|/\rho$。** 对局部索引为 $i$ 的细胞 $c$，
 
-$$\psi=\operatorname{azimuth}(\mathbf r_v-\mathbf O_c),\qquad
-\hat{\mathbf u}=\frac{\mathbf r_v-\mathbf O_c}{\rho},\qquad \rho=|\mathbf r_v-\mathbf O_c|.$$
+$$
+\psi=\operatorname{azimuth}(\mathbf r_v-\mathbf O_c),\qquad
+\hat{\mathbf u}=\frac{\mathbf r_v-\mathbf O_c}{\rho},\qquad \rho=|\mathbf r_v-\mathbf O_c|.
+$$
 
 方位角的梯度是一个**切向向量**：
 
@@ -811,16 +823,20 @@ $$\mathbf F^{(c)}_{v}=-2\kappa_c\,\delta_{c,i}\,\frac{1}{\rho}\,J\hat{\mathbf u}
 
 **内角贡献 —— 沿张角方向。** 对 $v$ 处每个角（每个 (顶点, 细胞) 对），设其连向前后邻居的两条臂为 $\mathbf a,\mathbf b$，
 
-$$\mathbf g_v=\frac{J\hat{\mathbf a}}{|\mathbf a|}-\frac{J\hat{\mathbf b}}{|\mathbf b|},
-\qquad \mathbf F^{\mathrm{corner}}_v=-2\kappa_a\,(\alpha-\tau_v)\,\mathbf g_v.$$
+$$
+\mathbf g_v=\frac{J\hat{\mathbf a}}{|\mathbf a|}-\frac{J\hat{\mathbf b}}{|\mathbf b|},
+\qquad \mathbf F^{\mathrm{corner}}_v=-2\kappa_a\,(\alpha-\tau_v)\,\mathbf g_v.
+$$
 
 方向 $\mathbf g_v$ 沿角平分线（张开/收紧该角）；大小 $\propto|\alpha-\tau_v|$。同一角还通过 §3.2.2 与它的两个相邻顶点耦合，故每个内角贡献被散到三个顶点。
 
 **合力 = 矢量求和，无三角形、无目标点。** 对由细胞 $c_1,c_2,c_3$ 共享、局部索引分别为 $i_1,i_2,i_3$、带三个内角 $\alpha_1,\alpha_2,\alpha_3$ 的度 3 内部顶点，
 
-$$\mathbf F_v=-\sum_{k=1}^{3}\Big[\,2\kappa_c\big(\delta_{c_k,i_k}\tfrac{1}{\rho_k}J\hat{\mathbf u}_k-\mathbf{shared}_{c_k}\big)\Big]
+$$
+\mathbf F_v=-\sum_{k=1}^{3}\Big[\,2\kappa_c\big(\delta_{c_k,i_k}\tfrac{1}{\rho_k}J\hat{\mathbf u}_k-\mathbf{shared}_{c_k}\big)\Big]
 \;-\;\sum_{k=1}^{3}\Big[\,2\kappa_a(\alpha_k-\tfrac{2\pi}{3})\,\mathbf g^{(k)}_v\Big]
-\;+\;\text{（邻居耦合项）}.$$
+\;+\;\text{（邻居耦合项）}.
+$$
 
 所有中心角与内角梯度向量均通过 `np.add.at` 累加到共享顶点上（energy.py）。**三条射线 / 三个偏差从不拼成三角形或绝对目标位置**——那个几何构造正是能量版丢弃的部分（§2.2）。取而代之的是：三个标量能量各自求导，其梯度向量矢量求和。
 
@@ -890,7 +906,7 @@ $\boxed{\ \mathbf r_v\leftarrow\mathbf r_v+\text{step}\cdot\mathbf F_v\ },\qquad
 | 三条最优射线构成三角形，取质心为目标点               | **不生成目标点**；改由对 $\mathbf r_v$ 的梯度下降替代该闭式步。连带后果：半径不再被 $E_{\mathrm{cen}}$ 直接约束（§2.2） |
 | 移动若使 $\sum\alpha^2$ 增大则取消         | $E_{\mathrm{ang}}$ 的硬约束极限（$\lambda\to\infty$） |
 | 边缘点沿小角对应边向中点移动                    | 在边界一维流形上对**完整的边缘内角能量** $\tfrac12(\beta_1-\beta_2)^2+\tfrac12(\beta_1+\beta_2-\pi)^2$ 做最速下降，并受切向投影约束（§4.2，两条边界边中取投影最大者） |
-| 按退火距离**降序**、逐个串行移动                | **串行降序**（按 $|\mathbf F_v|$ 降序的 Gauss–Seidel 串行更新）：顶点按受力大小降序逐个移动，每个顶点各自做线搜索、凸性守卫局部化到其入射细胞。这与几何版「退火距离降序」语义对齐；与同步方案不同——同步时任一起始凸细胞被翻成非凸会整体否决整步、令大随机网冻结，串行则不会。 |
+| 按退火距离**降序**、逐个串行移动                | **串行降序**（按 $\lvert\mathbf F_v\rvert$ 降序的 Gauss–Seidel 串行更新）：顶点按受力大小降序逐个移动，每个顶点各自做线搜索、凸性守卫局部化到其入射细胞。这与几何版「退火距离降序」语义对齐；与同步方案不同——同步时任一起始凸细胞被翻成非凸会整体否决整步、令大随机网冻结，串行则不会。 |
 
 **总关系**：数学版 = 对 $E_{\mathrm{cen}}$ 交替最小化（先闭式定相位、再解析定目标点）+ 把 $E_{\mathrm{ang}}$ 当硬约束；能量版 = 对 $E_{\mathrm{cen}}+\lambda E_{\mathrm{ang}}$ **串行降序（Gauss–Seidel）软加权最小化**。**二者属同一族，不声称完全等价。**
 
