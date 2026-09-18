@@ -100,13 +100,13 @@ $E_{\mathrm{cen}}$ measures "how far the vertex directions deviate from a rigid 
 
 - If one forced $\varphi_c\equiv0$, a **perfectly regular** hexagon rotated by only $30^\circ$ would yield a huge $E_{\mathrm{cen}}$, purely because the template did not rotate along.
 - Thus $\varphi_c$ is not an optional decoration but the **guarantee of the energy's rotation invariance**: $E_{\mathrm{cen}}$ is a measure of symmetry only after the overall rotation is modded out.
-- Contrast: **the mathematical version treats** **$\varphi_c$** **as a "target" (what to become); the energy version treats** **$\varphi_c$** **as a "ruler" (the reference for measuring deviation).** Same number, completely different semantics.
+- Contrast: **the mathematical version treats $\varphi_c$ as a "target" (what to become); the energy version treats $\varphi_c$ as a "ruler" (the reference for measuring deviation).** Same number, completely different semantics.
 
 #### Constrains Direction Only, Not Radius
 
 - A ray is a **half-line** that gives only a direction, not how far along it a vertex stands. The mathematical version must therefore additionally use "rays intersect into a triangle, take its centroid" to supply a definite **position** — that step fixes both direction and radius at once.
-- The energy version's $E_{\mathrm{cen}}$ depends only on the direction angle $\psi^{\uparrow}$ and **not at all on** **$\rho$**. In the force (§3.1) this shows up as the center-angle force always pointing along $J\hat{\mathbf u}$, perpendicular to the radial direction → **pure azimuthal force, doing no radial work**.
-- Corollary: **the cell size (radius) is not determined by** **$E_{\mathrm{cen}}$** but indirectly by $E_{\mathrm{ang}}$ and initial conditions. This is two sides of the same fact as §7.3's "uniform expansion is a zero mode, absolute size is not determined by the energy".
+- The energy version's $E_{\mathrm{cen}}$ depends only on the direction angle $\psi^{\uparrow}$ and **not at all on $\rho$**. In the force (§3.1) this shows up as the center-angle force always pointing along $J\hat{\mathbf u}$, perpendicular to the radial direction → **pure azimuthal force, doing no radial work**.
+- Corollary: **the cell size (radius) is not determined by $E_{\mathrm{cen}}$** but indirectly by $E_{\mathrm{ang}}$ and initial conditions. This is two sides of the same fact as §7.3's "uniform expansion is a zero mode, absolute size is not determined by the energy".
 
 ### 2.3 Interior-Angle Term $E_{\mathrm{ang}}$ (Vertex Level)
 
@@ -133,7 +133,7 @@ $\boxed{\ E_{\mathrm{ang}}=\sum_{\text{corner}}(\alpha-\tau)^2\ }$
 
 **Key equivalence with the mathematical version** (interior vertex): the three interior angles sum to $2\pi$, hence
 $\sum_{k=1}^{3}(\alpha_k-\tfrac{2\pi}{3})^2=\sum_k\alpha_k^2-\frac{4\pi}{3}\underbrace{\sum_k\alpha_k}_{=2\pi}+3\left(\frac{2\pi}{3}\right)^2=\sum_k\alpha_k^2+\text{const}$
-i.e. **minimizing** **$E_{\mathrm{ang}}$** **≡ minimizing** **$\sum\alpha^2$**, and $\sum\alpha^2$ is exactly the quantity guarded by the mathematical version's hard angle constraint.
+i.e. **minimizing $E_{\mathrm{ang}}$ ≡ minimizing $\sum\alpha^2$**, and $\sum\alpha^2$ is exactly the quantity guarded by the mathematical version's hard angle constraint.
 
 **Decomposition at a boundary vertex**: when the two boundary interior angles $\beta_1,\beta_2$ take $90^\circ$,
 $(\beta_1-\tfrac{\pi}{2})^2+(\beta_2-\tfrac{\pi}{2})^2=\tfrac12(\beta_1-\beta_2)^2+\tfrac12(\beta_1+\beta_2-\pi)^2$
@@ -198,11 +198,11 @@ The **gradient contribution** of this interior angle to the three relevant verti
 
 ### 3.2.1 Scope: One Hop Only, **No Cascading Propagation**
 
-$\nabla_{\mathbf r_v}E_{\mathrm{ang}}$ is defined by "treat $\mathbf r_v$ as the variable, all else as constant, and differentiate" — therefore it **accumulates only terms that explicitly contain** **$\mathbf r_v$**. A single interior angle depends on only 3 positions (apex + two arm endpoints), so the angles involving $\mathbf r_v$ are **only the fixed few terms in the one-hop neighborhood listed above**.
+$\nabla_{\mathbf r_v}E_{\mathrm{ang}}$ is defined by "treat $\mathbf r_v$ as the variable, all else as constant, and differentiate" — therefore it **accumulates only terms that explicitly contain $\mathbf r_v$**. A single interior angle depends on only 3 positions (apex + two arm endpoints), so the angles involving $\mathbf r_v$ are **only the fixed few terms in the one-hop neighborhood listed above**.
 
 - "Moving $v$ changes neighbors' angles" is an **outcome**, not a **differentiation term**; it is already recorded, to first order and exactly, by these 9 (or 6) terms.
 - Farther indirect effects (neighbors of neighbors …) do not appear in the expression for $\partial E/\partial\mathbf r_v$; they are the responsibility of the **next iteration** — that is the job of iteration, not of a single-step gradient.
-- Hence **no cascade, no** **$O(V^2)$** **or exponential blow-up**: $O(1)$ terms per vertex, $O(V)$ globally.
+- Hence **no cascade, no $O(V^2)$ or exponential blow-up**: $O(1)$ terms per vertex, $O(V)$ globally.
 
 ### 3.2.2 Edge (Pairwise) Equivalent Form — **Recommended Implementation**
 
@@ -226,8 +226,8 @@ $\mathbf G_Y\;-{=}\;\mathbf g_c(X\!\to\!Y)$
 
 **Equivalence derivation** (assume CCW order $\dots\to X\to Y\to\dots$, the edge is $\mathbf e$; note $\mathbf b_X=\mathbf e$, $\mathbf a_Y=-\mathbf e$):
 
-- **Vertex** **$X$**: ① as apex of $\alpha_X$, take the $\mathbf b$ part of the apex row → $+w_X\dfrac{J\hat{\mathbf e}}{l}$; ② as the forearm endpoint of $\alpha_Y$ ($X$ is the CCW predecessor of $Y$, $\mathbf a_Y=-\mathbf e$) → $+w_Y\dfrac{J(-\hat{\mathbf e})}{l}$. Total $(w_X-w_Y)\dfrac{J\hat{\mathbf e}}{l}=\mathbf g$.
-- **Vertex** **$Y$**: ① as apex of $\alpha_Y$, take the $\mathbf a$ part of the apex row → $-w_Y\dfrac{J(-\hat{\mathbf e})}{l}=+w_Y\dfrac{J\hat{\mathbf e}}{l}$; ② as the rear-arm endpoint of $\alpha_X$ ($\mathbf b_X=\mathbf e$) → $-w_X\dfrac{J\hat{\mathbf e}}{l}$. Total $(w_Y-w_X)\dfrac{J\hat{\mathbf e}}{l}=-\mathbf g$.
+- **Vertex $X$**: ① as apex of $\alpha_X$, take the $\mathbf b$ part of the apex row → $+w_X\dfrac{J\hat{\mathbf e}}{l}$; ② as the forearm endpoint of $\alpha_Y$ ($X$ is the CCW predecessor of $Y$, $\mathbf a_Y=-\mathbf e$) → $+w_Y\dfrac{J(-\hat{\mathbf e})}{l}$. Total $(w_X-w_Y)\dfrac{J\hat{\mathbf e}}{l}=\mathbf g$.
+- **Vertex $Y$**: ① as apex of $\alpha_Y$, take the $\mathbf a$ part of the apex row → $-w_Y\dfrac{J(-\hat{\mathbf e})}{l}=+w_Y\dfrac{J\hat{\mathbf e}}{l}$; ② as the rear-arm endpoint of $\alpha_X$ ($\mathbf b_X=\mathbf e$) → $-w_X\dfrac{J\hat{\mathbf e}}{l}$. Total $(w_Y-w_X)\dfrac{J\hat{\mathbf e}}{l}=-\mathbf g$.
 
 Thus the contributions of all three roles (apex / forearm / rear-arm) in the §3.2 table are **all included, with no omission and no duplication**.
 
@@ -616,13 +616,13 @@ $E_{\mathrm{cen}}$ 度量的是「顶点方向相对一个刚性等角扇形的�
 
 - 若强行取 $\varphi_c\equiv0$，则一个**完美规则**的六边形只要整体旋转 $30^\circ$，就会算出巨大的 $E_{\mathrm{cen}}$，纯粹因为模板没跟着转。
 - 故 $\varphi_c$ 不是可选装饰，而是**能量旋转不变性的保证**：$E_{\mathrm{cen}}$ 只在模掉整体旋转之后才是对称性的度量。
-- 对比：**数学版视** **$\varphi_c$** **为「目标」（要变成的样子）；能量版视** **$\varphi_c$** **为「尺子」（量偏差用的基准）。** 同一个数，语义完全不同。
+- 对比：**数学版视 $\varphi_c$ 为「目标」（要变成的样子）；能量版视 $\varphi_c$ 为「尺子」（量偏差用的基准）。** 同一个数，语义完全不同。
 
 #### 只约束方向，不约束半径
 
 - 射线是**半直线**，只给方向、不给顶点沿射线站多远。数学版因此需额外用「射线相交成三角形、取质心」补一个确定的**位置**——那一步同时定下了方向与半径。
-- 能量版的 $E_{\mathrm{cen}}$ 只依赖方向角 $\psi^{\uparrow}$，**完全不依赖** **$\rho$**。反映在力（§3.1）上即中心角力恒沿 $J\hat{\mathbf u}$ 方向、垂直于径向 → **纯方位力，不做径向功**。
-- 推论：**细胞大小（半径）不由** **$E_{\mathrm{cen}}$** **决定**，而由 $E_{\mathrm{ang}}$ 与初始条件间接确定。这与 §7.3「均匀膨胀是零模、绝对尺寸不由能量决定」是同一事实的两个侧面。
+- 能量版的 $E_{\mathrm{cen}}$ 只依赖方向角 $\psi^{\uparrow}$，**完全不依赖 $\rho$**。反映在力（§3.1）上即中心角力恒沿 $J\hat{\mathbf u}$ 方向、垂直于径向 → **纯方位力，不做径向功**。
+- 推论：**细胞大小（半径）不由 $E_{\mathrm{cen}}$ 决定**，而由 $E_{\mathrm{ang}}$ 与初始条件间接确定。这与 §7.3「均匀膨胀是零模、绝对尺寸不由能量决定」是同一事实的两个侧面。
 
 ### 2.3 内角项 $E_{\mathrm{ang}}$（顶点层级）
 
@@ -649,7 +649,7 @@ $\boxed{\ E_{\mathrm{ang}}=\sum_{\text{corner}}(\alpha-\tau)^2\ }$
 
 **与数学版的关键等价**（内部顶点）：三个内角和为 $2\pi$，故
 $\sum_{k=1}^{3}(\alpha_k-\tfrac{2\pi}{3})^2=\sum_k\alpha_k^2-\frac{4\pi}{3}\underbrace{\sum_k\alpha_k}_{=2\pi}+3\left(\frac{2\pi}{3}\right)^2=\sum_k\alpha_k^2+\text{const}$
-即 **最小化** **$E_{\mathrm{ang}}$** **≡ 最小化** **$\sum\alpha^2$**，而 $\sum\alpha^2$ 正是数学版角度硬约束所守的量。
+即 **最小化 $E_{\mathrm{ang}}$ ≡ 最小化 $\sum\alpha^2$**，而 $\sum\alpha^2$ 正是数学版角度硬约束所守的量。
 
 **边缘顶点的分解**：两个边界内角 $\beta_1,\beta_2$ 对 $90^\circ$ 取值时
 $(\beta_1-\tfrac{\pi}{2})^2+(\beta_2-\tfrac{\pi}{2})^2=\tfrac12(\beta_1-\beta_2)^2+\tfrac12(\beta_1+\beta_2-\pi)^2$
@@ -714,11 +714,11 @@ $w_\alpha=2\kappa_a(\alpha-\tau)$
 
 ### 3.2.1 作用范围：一跳即止，**不存在连锁传递**
 
-$\nabla_{\mathbf r_v}E_{\mathrm{ang}}$ 的定义是「把 $\mathbf r_v$ 当变量、其余全当常数求导」，因此**只累加公式里显式含有** **$\mathbf r_v$** **的项**。单个内角只依赖 3 个位置（角顶 + 两臂端点），故涉及 $\mathbf r_v$ 的角**只有上面列出的那一跳邻域内的固定几项**。
+$\nabla_{\mathbf r_v}E_{\mathrm{ang}}$ 的定义是「把 $\mathbf r_v$ 当变量、其余全当常数求导」，因此**只累加公式里显式含有 $\mathbf r_v$ 的项**。单个内角只依赖 3 个位置（角顶 + 两臂端点），故涉及 $\mathbf r_v$ 的角**只有上面列出的那一跳邻域内的固定几项**。
 
 - 「动 $v$ 会改变邻居的角」是**结果**，不是**求导项**；它已被这 9 项（或 6 项）**一阶地、精确地**记录。
 - 更远的间接效应（邻居的邻居 …）不出现在 $\partial E/\partial\mathbf r_v$ 的表达式中，由**下一轮迭代**承担——那是迭代的职责，不是单步梯度的职责。
-- 因此**没有级联传播，没有** **$O(V^2)$** **或指数爆炸**：每顶点 $O(1)$ 项，全局 $O(V)$。
+- 因此**没有级联传播，没有 $O(V^2)$ 或指数爆炸**：每顶点 $O(1)$ 项，全局 $O(V)$。
 
 ### 3.2.2 边（成对）等价形式 —— **推荐的实现写法**
 
@@ -742,8 +742,8 @@ $\mathbf G_Y\;-{=}\;\mathbf g_c(X\!\to\!Y)$
 
 **等价性推导**（设 CCW 序为 $\dots\to X\to Y\to\dots$，该边即 $\mathbf e$；注意 $\mathbf b_X=\mathbf e$、$\mathbf a_Y=-\mathbf e$）：
 
-- **顶点** **$X$**：① 作 $\alpha_X$ 的角顶，取表中角顶行的 $\mathbf b$ 部分 → $+w_X\dfrac{J\hat{\mathbf e}}{l}$；② 作 $\alpha_Y$ 的前臂端点（$X$ 是 $Y$ 的 CCW 前驱，$\mathbf a_Y=-\mathbf e$）→ $+w_Y\dfrac{J(-\hat{\mathbf e})}{l}$。合计 $(w_X-w_Y)\dfrac{J\hat{\mathbf e}}{l}=\mathbf g$。
-- **顶点** **$Y$**：① 作 $\alpha_Y$ 的角顶，取角顶行的 $\mathbf a$ 部分 → $-w_Y\dfrac{J(-\hat{\mathbf e})}{l}=+w_Y\dfrac{J\hat{\mathbf e}}{l}$；② 作 $\alpha_X$ 的后臂端点（$\mathbf b_X=\mathbf e$）→ $-w_X\dfrac{J\hat{\mathbf e}}{l}$。合计 $(w_Y-w_X)\dfrac{J\hat{\mathbf e}}{l}=-\mathbf g$。
+- **顶点 $X$**：① 作 $\alpha_X$ 的角顶，取表中角顶行的 $\mathbf b$ 部分 → $+w_X\dfrac{J\hat{\mathbf e}}{l}$；② 作 $\alpha_Y$ 的前臂端点（$X$ 是 $Y$ 的 CCW 前驱，$\mathbf a_Y=-\mathbf e$）→ $+w_Y\dfrac{J(-\hat{\mathbf e})}{l}$。合计 $(w_X-w_Y)\dfrac{J\hat{\mathbf e}}{l}=\mathbf g$。
+- **顶点 $Y$**：① 作 $\alpha_Y$ 的角顶，取角顶行的 $\mathbf a$ 部分 → $-w_Y\dfrac{J(-\hat{\mathbf e})}{l}=+w_Y\dfrac{J\hat{\mathbf e}}{l}$；② 作 $\alpha_X$ 的后臂端点（$\mathbf b_X=\mathbf e$）→ $-w_X\dfrac{J\hat{\mathbf e}}{l}$。合计 $(w_Y-w_X)\dfrac{J\hat{\mathbf e}}{l}=-\mathbf g$。
 
 即 §3.2 表中三种角色（角顶 / 前臂 / 后臂）的贡献**全部包含在内，无遗漏、无重复**。
 
