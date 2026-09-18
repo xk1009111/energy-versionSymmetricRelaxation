@@ -358,7 +358,7 @@ The force magnitude naturally shrinks as equilibrium is approached ($\mathbf F\p
 3. **Accumulate center-angle force**: per §3.1, directly accumulate each cell's $\mathbf F^{(c)}_v$ (which already includes $\kappa_c$ and is a **force**, not a gradient) onto its vertices.
 4. **Compute angle quantities and weights per interior angle**: for each corner (vertex, cell) compute $\alpha_{v,c}=\psi^{\uparrow}_a-\psi^{\uparrow}_b$, take $\tau_v$ by vertex degree, and compute the scalar weight $w_{v,c}=2\kappa_a(\alpha_{v,c}-\tau_v)$. Then **traverse all edges of each cell CCW** (including marginal cells' boundary edges; an internal edge is traversed once by each of its two cells and both are accumulated), and per §3.2.2 scatter $\mathbf g_c(X\!\to\!Y)=(w_{X,c}-w_{Y,c})J\hat{\mathbf e}_{X\to Y}/l$ pairwise to the two endpoints — apex and arm-endpoint terms disposed of in one pass.
 5. **Assemble total force** $\mathbf F_v=\mathbf F^{\mathrm{cen}}_v+\mathbf F^{\mathrm{ang}}_v$ (§3.3).
-6. **Serial update in descending** **$|\mathbf F_v|$** **order**: sort free vertices by force magnitude $|\mathbf F_v|$ in **descending** order; move each vertex along its own force $\Delta\mathbf r_v=\text{step}\cdot\mathbf F_v$ (boundary vertices take the §4.2 tangent component), using Gauss–Seidel (later vertices computed from already-updated coordinates), with **each vertex doing its own line search** (§4.3).
+6. **Serial update in descending $|\mathbf F_v|$ order**: sort free vertices by force magnitude $|\mathbf F_v|$ in **descending** order; move each vertex along its own force $\Delta\mathbf r_v=\text{step}\cdot\mathbf F_v$ (boundary vertices take the §4.2 tangent component), using Gauss–Seidel (later vertices computed from already-updated coordinates), with **each vertex doing its own line search** (§4.3).
 7. **Refresh geometry**: write the new coordinates back into each cell's coordinate copy.
    > Note: the recomputed **area** is for display/export only; **the energy model does not use area**; the **centroid** is computed directly from vertex coordinates in step 2 of the next round, so no caching is needed here.
 8. Repeat 1–7 until the energy change falls below tolerance or the maximum number of rounds is reached.
@@ -385,9 +385,9 @@ $\lambda\equiv\frac{\kappa_a}{\kappa_c}$
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | Angle constraint "off"      | $\lambda=0$ ($\kappa_a=0$, angle force off)                                                                               |
 | Angle constraint "on"       | $\lambda\to\infty$ (any move increasing the angle deviation makes the energy blow up and is rejected by gradient descent) |
-| ——                          | **Intermediate** **$\lambda$**: a new regime the mathematical version cannot reach                                        |
+| ——                          | **Intermediate $\lambda$**: a new regime the mathematical version cannot reach                                        |
 
-**$\lambda$** **sweep**: fix $\kappa_c=1$ and let $\kappa_a$ (i.e. $\lambda$) scan over a sequence of values (e.g. $0,\,0.2,\,0.5,\,1,\,2,\,5,\,10,\,50$), relaxing to steady state at each $\lambda$ and recording statistics. The two endpoints should respectively reproduce the mathematical version's "off / on".
+**$\lambda$ sweep**: fix $\kappa_c=1$ and let $\kappa_a$ (i.e. $\lambda$) scan over a sequence of values (e.g. $0,\,0.2,\,0.5,\,1,\,2,\,5,\,10,\,50$), relaxing to steady state at each $\lambda$ and recording statistics. The two endpoints should respectively reproduce the mathematical version's "off / on".
 
 ***
 
@@ -403,7 +403,7 @@ $\lambda\equiv\frac{\kappa_a}{\kappa_c}$
 | Rotation $\mathbf r_v\to R\mathbf r_v$            | $\varphi_c$ absorbs the overall rotation (§2.2); interior angles are themselves rotation-invariant | $\sum_v\mathbf r_v\times\mathbf F_v=0$ (no net torque)                                        |
 | Expansion $\mathbf r_v\to\lambda\mathbf r_v$      | the **scale invariance** of §7.1                                                                   | $\sum_v\mathbf r_v\cdot\mathbf F_v=0$ (expansion does no work)                                |
 
-**Proof of the expansion zero mode**: differentiate $E(\lambda\mathbf r)=E(\mathbf r)$ w\.r.t. $\lambda$ at $\lambda=1$:
+**Proof of the expansion zero mode**: differentiate $E(\lambda\mathbf r)=E(\mathbf r)$ w.r.t. $\lambda$ at $\lambda=1$:
 $0=\frac{d}{d\lambda}E(\lambda\mathbf r)\Big|_{\lambda=1}=\sum_v\nabla_{\mathbf r_v}E\cdot\mathbf r_v=-\sum_v\mathbf F_v\cdot\mathbf r_v$
 
 > ⚠️ **Easy to get wrong**: "force sum is zero" proves the **translation** zero mode and **cannot** be used to argue the expansion zero mode — the latter must use the virial-type identity above, $\sum_v\mathbf F_v\cdot\mathbf r_v=0$.
@@ -467,18 +467,18 @@ $0=\frac{d}{d\lambda}E(\lambda\mathbf r)\Big|_{\lambda=1}=\sum_v\nabla_{\mathbf 
 
 ## 9. List of Settled Decisions
 
-1. The energy contains only two terms: $E=\kappa_cE_{\mathrm{cen}}+\kappa_aE_{\mathrm{ang}}$, **no line tension** **$\Lambda$**.
+1. The energy contains only two terms: $E=\kappa_cE_{\mathrm{cen}}+\kappa_aE_{\mathrm{ang}}$, **no line tension $\Lambda$**.
 2. Centroid is the **vertex centroid**.
 3. $\varphi_c$ takes the **arithmetic mean** (not circular-mean).
 4. Interior target angle $2\pi/3$, boundary target angle $\pi/2$, both **derived from foam force balance**, not empirical constants.
-5. Motion = **over-damped gradient descent** (forward Euler), $\Delta\mathbf r=\text{step}\cdot\mathbf F$; **introduce** **$L_0$** **median-edge-length normalization**: $\text{step}=\mu L_0^{2}$, per-round displacement $\approx\mu L_0$ (on by default; can be turned off via `PhysicalAnnealerParams.normalize_L0=False`).
-6. Vertices use **descending-** **$|\mathbf F_v|$** **Gauss–Seidel serial update** (on by default); the convexity guard is localized to incident cells. The synchronous Jacobi update remains an optional mode (set `serial_descending=False`) but easily freezes large random networks, so it is not recommended.
+5. Motion = **over-damped gradient descent** (forward Euler), $\Delta\mathbf r=\text{step}\cdot\mathbf F$; **introduce $L_0$ median-edge-length normalization**: $\text{step}=\mu L_0^{2}$, per-round displacement $\approx\mu L_0$ (on by default; can be turned off via `PhysicalAnnealerParams.normalize_L0=False`).
+6. Vertices use **descending $|\mathbf F_v|$ Gauss–Seidel serial update** (on by default); the convexity guard is localized to incident cells. The synchronous Jacobi update remains an optional mode (set `serial_descending=False`) but easily freezes large random networks, so it is not recommended.
 7. Boundary vertices **slide along the boundary tangent** (tangent projection).
 8. Line search: **under the serial scheme each vertex does its own**; the convexity guard is localized to the cells incident to that vertex; cells already non-convex at the start are exempt (when `serial_descending=False` this degrades to a global line search).
-9. The interior-angle constraint is upgraded from a binary switch to a **continuous knob** **$\lambda=\kappa_a/\kappa_c$**.
+9. The interior-angle constraint is upgraded from a binary switch to a **continuous knob $\lambda=\kappa_a/\kappa_c$**.
 10. $\varphi_c$ and "optimal rays" share the same solution, but **only the phase is taken**; its role is **gauge fixing** (absorbing overall rotation, guaranteeing the energy's rotation invariance), **not** a target configuration. Neither the ray geometry nor a target point is constructed.
 11. $E_{\mathrm{cen}}$ **constrains direction only, not radius** (the center-angle force is purely azimuthal); cell size is determined by $E_{\mathrm{ang}}$ and initial conditions.
-12. The interior-angle gradient **must include the arm-endpoint term** (§3.2); its scope is the **one-hop neighborhood**, a fixed 9 terms (interior) / 6 terms (boundary), **no cascade, no** **$O(V^2)$**.
+12. The interior-angle gradient **must include the arm-endpoint term** (§3.2); its scope is the **one-hop neighborhood**, a fixed 9 terms (interior) / 6 terms (boundary), **no cascade, no $O(V^2)$**.
 13. The interior-angle force is **implemented in edge (pairwise) form** (§3.2.2): traverse cell-by-cell CCW, scatter each edge by $(w_{X,c}-w_{Y,c})J\hat{\mathbf e}/l$ pairwise to the two endpoints. Same-order complexity as the apex version, and $\sum_v\mathbf F_v=\mathbf 0$ holds explicitly.
 14. The interior angle is defined as $\alpha=\psi^{\uparrow}_a-\psi^{\uparrow}_b$ (**swept CCW from the outgoing-edge direction to the reversed incoming edge**). Both the §3.2 gradient table and the §3.2.2 edge form take this as the sole basis.
 15. $E_{\mathrm{cen}}$ and $E_{\mathrm{ang}}$ are always **bare sums without stiffness**; $\kappa_c,\kappa_a$ appear only once, in the total energy $E=\kappa_cE_{\mathrm{cen}}+\kappa_aE_{\mathrm{ang}}$.
@@ -510,7 +510,7 @@ $0=\frac{d}{d\lambda}E(\lambda\mathbf r)\Big|_{\lambda=1}=\sum_v\nabla_{\mathbf 
 - **Clarification (§3.2.2 traversal scope)**: an internal edge is traversed once by **each of its two cells and both must be accumulated** (different weights, no de-duplication); marginal cells' boundary edges also participate in the traversal. Plus added the step-by-step equivalence derivation and the sign self-check.
 - **Correction (§3.2 boundary-vertex term count note)**: the count of 6 is correct, but the old explanation "2 edges each belonging to 2 cells" was wrong; in fact the internal edge belongs to 2 cells (2 terms) + the 2 boundary edges each belong to 1 cell (1 term each) = 4 terms.
 - **Clarification (§5 flow)**: step 1 records the **2** boundary-edge directions of boundary vertices; step 3 accumulates **force** not gradient; step 7's recomputed **area does not enter the energy** (display/export only), and the centroid is computed directly from vertex coordinates in step 2 of the next round.
-- **This-round revision (aligned with code / introduction)**: ① the update order was changed from "synchronous update" to **Gauss–Seidel serial update in descending** **$|\mathbf F_v|$** **order** (default), with the convexity guard localized to incident cells (§4.3, §5 step 6, §6 correspondence table, §9 decision #6); ② **L0 median-edge-length normalization** was introduced ($\text{step}=\mu L_0^{2}$, displacement $\approx\mu L_0$, on by default, `normalize_L0=False` to turn off), superseding the old "no L0" wording (§4.1, §9 decision #5); ③ the line search was changed from "whole-step global veto" to **per-vertex, with localized convexity guard** (§4.3, §9 decision #8); ④ $\lambda$ **default = 1** and a **dynamic schedule** $0\to1$ (homotopy, recomputed each round) were added to §9 decision #18; ⑤ the synchronous Jacobi update is retained as an optional mode (`serial_descending=False`).
+- **This-round revision (aligned with code / introduction)**: ① the update order was changed from "synchronous update" to **Gauss–Seidel serial update in descending $|\mathbf F_v|$ order** (default), with the convexity guard localized to incident cells (§4.3, §5 step 6, §6 correspondence table, §9 decision #6); ② **L0 median-edge-length normalization** was introduced ($\text{step}=\mu L_0^{2}$, displacement $\approx\mu L_0$, on by default, `normalize_L0=False` to turn off), superseding the old "no L0" wording (§4.1, §9 decision #5); ③ the line search was changed from "whole-step global veto" to **per-vertex, with localized convexity guard** (§4.3, §9 decision #8); ④ $\lambda$ **default = 1** and a **dynamic schedule** $0\to1$ (homotopy, recomputed each round) were added to §9 decision #18; ⑤ the synchronous Jacobi update is retained as an optional mode (`serial_descending=False`).
 
 ***
 
@@ -875,7 +875,7 @@ $\boxed{\ \mathbf r_v\leftarrow\mathbf r_v+\text{step}\cdot\mathbf F_v\ },\qquad
 4. **逐内角算角度量与权重**：算每个角（顶点, 细胞）的 $\alpha_{v,c}=\psi^{\uparrow}_a-\psi^{\uparrow}_b$、按顶点度数取 $\tau_v$、算标量权重 $w_{v,c}=2\kappa_a(\alpha_{v,c}-\tau_v)$。
    再**逐细胞沿 CCW 遍历其全部边**（含边缘细胞的边界边；内边被两细胞各遍历一次、都要累加），按 §3.2.2 把 $\mathbf g_c(X\!\to\!Y)=(w_{X,c}-w_{Y,c})J\hat{\mathbf e}_{X\to Y}/l$ 成对散到两端点——角顶项与臂端点项一次到位。
 5. **装配总力** $\mathbf F_v=\mathbf F^{\mathrm{cen}}_v+\mathbf F^{\mathrm{ang}}_v$（§3.3）。
-6. **按** **$|\mathbf F_v|$** **降序串行更新**：将自由顶点按受力大小 $|\mathbf F_v|$ **降序**排序；逐个顶点沿自身力 $\Delta\mathbf r_v=\text{step}\cdot\mathbf F_v$（边缘顶点取 §4.2 切向分量）移动，采用 Gauss–Seidel（后续顶点基于已更新的坐标计算），**每个顶点各自做线搜索**（§4.3）。
+6. **按 $|\mathbf F_v|$ 降序串行更新**：将自由顶点按受力大小 $|\mathbf F_v|$ **降序**排序；逐个顶点沿自身力 $\Delta\mathbf r_v=\text{step}\cdot\mathbf F_v$（边缘顶点取 §4.2 切向分量）移动，采用 Gauss–Seidel（后续顶点基于已更新的坐标计算），**每个顶点各自做线搜索**（§4.3）。
 7. **刷新几何**：把新坐标写回各细胞的坐标副本。
    > 注：重算的**面积**仅供显示/导出，**能量模型不使用面积**；**质心**在下一轮步骤 2 由顶点坐标直接算出，无需在此缓存。
 8. 重复 1–7，直到能量变化小于容差或达到最大轮数。
@@ -902,9 +902,9 @@ $\lambda\equiv\frac{\kappa_a}{\kappa_c}$
 | ------- | ------------------------------------------- |
 | 角度约束「关」 | $\lambda=0$（$\kappa_a=0$，角度力关闭）             |
 | 角度约束「开」 | $\lambda\to\infty$（任何增大角偏差的移动使能量暴涨，被梯度下降拒绝） |
-| ——      | **中间** **$\lambda$**：数学版到不了的新区间             |
+| ——      | **中间 $\lambda$**：数学版到不了的新区间             |
 
-**$\lambda$** **扫描**：固定 $\kappa_c=1$，让 $\kappa_a$（即 $\lambda$）沿一串取值（如 $0,\,0.2,\,0.5,\,1,\,2,\,5,\,10,\,50$）扫描，每个 $\lambda$ 弛豫到稳态并记录统计量。两个端点应分别复现数学版的「关 / 开」。
+**$\lambda$ 扫描**：固定 $\kappa_c=1$，让 $\kappa_a$（即 $\lambda$）沿一串取值（如 $0,\,0.2,\,0.5,\,1,\,2,\,5,\,10,\,50$）扫描，每个 $\lambda$ 弛豫到稳态并记录统计量。两个端点应分别复现数学版的「关 / 开」。
 
 ***
 
@@ -984,18 +984,18 @@ $0=\frac{d}{d\lambda}E(\lambda\mathbf r)\Big|_{\lambda=1}=\sum_v\nabla_{\mathbf 
 
 ## 9. 已定决策清单
 
-1. 能量只含两项：$E=\kappa_cE_{\mathrm{cen}}+\kappa_aE_{\mathrm{ang}}$，**无线张力** **$\Lambda$**。
+1. 能量只含两项：$E=\kappa_cE_{\mathrm{cen}}+\kappa_aE_{\mathrm{ang}}$，**无线张力 $\Lambda$**。
 2. 质心取**顶点质心**。
 3. $\varphi_c$ 取**算术平均**（非圆量平均）。
 4. 内部目标角 $2\pi/3$、边缘目标角 $\pi/2$，二者均为**泡沫力平衡导出**，非经验常数。
-5. 移动 = **过阻尼梯度下降**（前向 Euler），$\Delta\mathbf r=\text{step}\cdot\mathbf F$；**引入** **$L_0$** **中位边长归一化**：$\text{step}=\mu L_0^{2}$，每轮位移 $\approx\mu L_0$（默认开启，可在 `PhysicalAnnealerParams.normalize_L0=False` 时关）。
+5. 移动 = **过阻尼梯度下降**（前向 Euler），$\Delta\mathbf r=\text{step}\cdot\mathbf F$；**引入 $L_0$ 中位边长归一化**：$\text{step}=\mu L_0^{2}$，每轮位移 $\approx\mu L_0$（默认开启，可在 `PhysicalAnnealerParams.normalize_L0=False` 时关）。
 6. 顶点按 $|\mathbf F_v|$ **降序的 Gauss–Seidel 串行更新**（默认开启）；凸性守卫局部化到入射细胞。同步 Jacobi 更新仍为可选模式（设 `serial_descending=False`），但易致大随机网冻结，不推荐。
 7. 边缘顶点**沿边界切向滑动**（切向投影）。
 8. 线搜索：**串行方案下每个顶点各自做**；凸性守卫局部化到该顶点入射的细胞；起始即非凸的细胞豁免（设 `serial_descending=False` 时退化为全局线搜索）。
-9. 内角约束从二元开关升级为**连续旋钮** **$\lambda=\kappa_a/\kappa_c$**。
+9. 内角约束从二元开关升级为**连续旋钮 $\lambda=\kappa_a/\kappa_c$**。
 10. $\varphi_c$ 与「最优射线」同解，但**只取相位**；其作用为**规范固定**（吸收整体旋转、保证能量旋转不变性），**不是**目标构型。射线几何与目标点均不构造。
 11. $E_{\mathrm{cen}}$ **只约束方向、不约束半径**（中心角力为纯方位力）；细胞大小由 $E_{\mathrm{ang}}$ 与初始条件决定。
-12. 内角梯度**必须含臂端点项**（§3.2）；其作用范围为**一跳邻域**，固定 9 项（内部）/ 6 项（边缘），**无连锁传递、无** **$O(V^2)$**。
+12. 内角梯度**必须含臂端点项**（§3.2）；其作用范围为**一跳邻域**，固定 9 项（内部）/ 6 项（边缘），**无连锁传递、无 $O(V^2)$**。
 13. 内角力**采用边（成对）形式实现**（§3.2.2）：逐细胞 CCW 遍历，每条边按 $(w_{X,c}-w_{Y,c})J\hat{\mathbf e}/l$ 成对散到两端点。复杂度与角顶版同阶，且 $\sum_v\mathbf F_v=\mathbf 0$ 显式成立。
 14. 内角定义为 $\alpha=\psi^{\uparrow}_a-\psi^{\uparrow}_b$（**从出边方向逆时针扫到入边反向**）。§3.2 梯度表与 §3.2.2 边形式均以此为唯一基准。
 15. $E_{\mathrm{cen}}$、$E_{\mathrm{ang}}$ 一律为**不含刚度的裸和**；$\kappa_c,\kappa_a$ 只在总能量 $E=\kappa_cE_{\mathrm{cen}}+\kappa_aE_{\mathrm{ang}}$ 中出现一次。
@@ -1013,7 +1013,7 @@ $0=\frac{d}{d\lambda}E(\lambda\mathbf r)\Big|_{\lambda=1}=\sum_v\nabla_{\mathbf 
   依据：由顶点质心 $+\sum_i\delta_{c,i}\equiv0$ 严格推出；前者满足细胞力零和，后者不满足。
 - 修正：步长去掉中位边长 $L_0$，改为纯迁移率形式 $\Delta\mathbf r_v=\mu\mathbf F_v$。
 - 补充：内角梯度包含**臂端点贡献**（§3.2），只算角顶不完整。
-- 澄清（§2.2）：$\varphi_c$ 与「最优射线」**同解但只取相位**，身份是\*\*规范固定（gauge fixing）\*\*而非目标构型——它吸收整体旋转自由度，保证 $E_{\mathrm{cen}}$ 只度量形状不对称、不度量朝向。若固定 $\varphi_c\equiv0$，整体旋转一个完美多边形会产生虚假能量。
+- 澄清（§2.2）：$\varphi_c$ 与「最优射线」**同解但只取相位**，身份是**规范固定（gauge fixing）**而非目标构型——它吸收整体旋转自由度，保证 $E_{\mathrm{cen}}$ 只度量形状不对称、不度量朝向。若固定 $\varphi_c\equiv0$，整体旋转一个完美多边形会产生虚假能量。
 - 澄清（§2.2）：$E_{\mathrm{cen}}$ **只约束方向、不约束半径**。数学版的「射线+三角形质心」同时定了方向与位置；能量版丢弃目标点后，中心角力恒为垂直于径向的纯方位力，不做径向功，故细胞大小不由 $E_{\mathrm{cen}}$ 决定。此为 §7.3「均匀膨胀是零模」的等价表述。
 - 澄清（§3.2.1）：内角梯度**不存在连锁传递**。梯度是一阶的，只累加显式含 $\mathbf r_v$ 的项；「动 $v$ 会改邻居的角」是结果，已被一跳邻域内固定 9 项（内部）/ 6 项（边缘）精确记录，更远效应由迭代承担。复杂度每顶点 $O(1)$、全局 $O(V)$。
 - 新增（§3.2.2）：内角梯度的**边（成对）等价形式** $\mathbf g_c(X\!\to\!Y)=(w_{X,c}-w_{Y,c})J\hat{\mathbf e}_{X\to Y}/l$，逐细胞 CCW 遍历一次即可，角顶与臂端点贡献自动合并。附：复杂度论证与 $\sum_v\mathbf F_v=\mathbf 0$ 自动成立。
@@ -1031,5 +1031,5 @@ $0=\frac{d}{d\lambda}E(\lambda\mathbf r)\Big|_{\lambda=1}=\sum_v\nabla_{\mathbf 
 - **澄清（§3.2.2 遍历范围）**：内边被所属两个细胞**各遍历一次且都要累加**（权重不同，不可去重）；边缘细胞的边界边同样参与遍历。另补充等价性的逐步推导与符号自检。
 - **修正（§3.2 边缘顶点项数说明）**：项数 6 正确，但原解释「2 条边各属于 2 个细胞」有误；实为内边属 2 细胞（2 项）+ 2 条边界边各属 1 细胞（各 1 项）= 4 项。
 - **澄清（§5 流程）**：步骤 1 记录边缘顶点的 **2 条**边界边方向；步骤 3 累加的是**力**而非梯度；步骤 7 的重算**面积不参与能量**（仅供显示/导出），质心由下一轮步骤 2 直接算出。
-- **本轮修订（与代码 / introduction 对齐）**：① 移动顺序由「同步更新」改为**按** **$|\mathbf F_v|$** **降序的 Gauss–Seidel 串行更新**（默认），凸性守卫局部化到入射细胞（§4.3、§5 步骤 6、§6 对应表、§9 决策 #6）；② 引入 **L0 中位边长归一化**（$\text{step}=\mu L_0^{2}$，位移 $\approx\mu L_0$，默认开启，`normalize_L0=False` 可关），撤销原「不引入 L0」的写法（§4.1、§9 决策 #5）；③ 线搜索由「整步全局否决」改为**逐顶点各自做**、凸性守卫局部化（§4.3、§9 决策 #8）；④ 补充 $\lambda$ **默认 = 1** 与**动态调度** $0\to1$（同伦法，每轮重算）写入 §9 决策 #18；⑤ 同步 Jacobi 保留为可选模式（`serial_descending=False`）。
+- **本轮修订（与代码 / introduction 对齐）**：① 移动顺序由「同步更新」改为**按 $|\mathbf F_v|$ 降序的 Gauss–Seidel 串行更新**（默认），凸性守卫局部化到入射细胞（§4.3、§5 步骤 6、§6 对应表、§9 决策 #6）；② 引入 **L0 中位边长归一化**（$\text{step}=\mu L_0^{2}$，位移 $\approx\mu L_0$，默认开启，`normalize_L0=False` 可关），撤销原「不引入 L0」的写法（§4.1、§9 决策 #5）；③ 线搜索由「整步全局否决」改为**逐顶点各自做**、凸性守卫局部化（§4.3、§9 决策 #8）；④ 补充 $\lambda$ **默认 = 1** 与**动态调度** $0\to1$（同伦法，每轮重算）写入 §9 决策 #18；⑤ 同步 Jacobi 保留为可选模式（`serial_descending=False`）。
 
