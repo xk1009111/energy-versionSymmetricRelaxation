@@ -33,7 +33,7 @@ E_cen / E_ang 均为不含刚度的裸和，κ 只在总能量中出现一次，
         <=> tau = pi/2 的完整边缘内角能量在边界切向上的最速下降
            （切向投影由 PhysicalAnnealer 施加，本模块只算能量与梯度）
     数学版「按退火距离降序串行移动」
-        <=> 全体顶点同步更新（决策 #6）
+        <=> 串行降序 Gauss-Seidel（|F| 降序，能量高者先动）
 
 关键正确性要点（同规范修订记录）
 --------------------------------
@@ -77,6 +77,7 @@ E_cen / E_ang 均为不含刚度的裸和，κ 只在总能量中出现一次，
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
@@ -90,6 +91,22 @@ import numpy as np
 
 TWO_PI = 2.0 * np.pi
 _EPS = 1e-12
+
+
+def _shift_neg(a: np.ndarray) -> np.ndarray:
+    """np.roll(a, -1) 的等价快速实现（小数组上 np.roll 开销极大）。"""
+    out = np.empty_like(a)
+    out[:-1] = a[1:]
+    out[-1] = a[0]
+    return out
+
+
+def _shift_pos(a: np.ndarray) -> np.ndarray:
+    """np.roll(a, +1) 的等价快速实现。"""
+    out = np.empty_like(a)
+    out[1:] = a[:-1]
+    out[0] = a[-1]
+    return out
 
 
 # --------------------------------------------------------------------------
@@ -133,13 +150,6 @@ class SymParams:
     def active(self) -> bool:
         return (self.k_center != 0.0) or (self.k_angle != 0.0)
 
-    @property
-    def lam(self) -> Optional[float]:
-        """Dimensionless ratio k_angle / k_center, or None if k_center == 0."""
-        if self.k_center == 0.0:
-            return None
-        return self.k_angle / self.k_center
-
 
 # --------------------------------------------------------------------------
 # small helpers
@@ -164,7 +174,7 @@ def _as_ccw(verts: np.ndarray) -> Tuple[np.ndarray, Optional[np.ndarray]]:
         return verts, None
     x = verts[:, 0]
     y = verts[:, 1]
-    signed = 0.5 * (np.dot(x, np.roll(y, -1)) - np.dot(np.roll(x, -1), y))
+    signed = 0.5 * (np.dot(x, _shift_neg(y)) - np.dot(_shift_neg(x), y))
     if signed < 0:
         perm = np.arange(verts.shape[0] - 1, -1, -1)
         return verts[perm].copy(), perm
@@ -191,12 +201,14 @@ def _centroid(verts: np.ndarray, mode: str) -> np.ndarray:
         return verts.mean(axis=0)
     x = verts[:, 0]
     y = verts[:, 1]
-    A = 0.5 * (np.dot(x, np.roll(y, -1)) - np.dot(np.roll(x, -1), y))
+    x_n = _shift_neg(x)
+    y_n = _shift_neg(y)
+    A = 0.5 * (np.dot(x, y_n) - np.dot(x_n, y))
     if abs(A) < _EPS:
         return verts.mean(axis=0)
-    cross = x * np.roll(y, -1) - np.roll(x, -1) * y
-    cx = np.sum((x + np.roll(x, -1)) * cross) / (6.0 * A)
-    cy = np.sum((y + np.roll(y, -1)) * cross) / (6.0 * A)
+    cross = x * y_n - x_n * y
+    cx = np.sum((x + x_n) * cross) / (6.0 * A)
+    cy = np.sum((y + y_n) * cross) / (6.0 * A)
     return np.array([cx, cy], dtype=float)
 
 
@@ -224,7 +236,7 @@ def centre_angle_terms(verts: np.ndarray,
     u = d / rho_safe[:, None]
 
     psi0 = np.arctan2(d[:, 1], d[:, 0])
-    gaps = (np.roll(psi0, -1) - psi0) % TWO_PI
+    gaps = (_shift_neg(psi0) - psi0) % TWO_PI
     psi_up = psi0[0] + np.concatenate(([0.0], np.cumsum(gaps[:-1])))
 
     i = np.arange(n)
@@ -276,8 +288,8 @@ def interior_angle_terms(verts: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.
         b_i = r_{i-1} - r_i   (arm towards the PREVIOUS vertex, 规范的"前驱臂")
     """
     n = verts.shape[0]
-    nxt = np.roll(verts, -1, axis=0)
-    prv = np.roll(verts, 1, axis=0)
+    nxt = _shift_neg(verts)
+    prv = _shift_pos(verts)
 
     a = nxt - verts
     b = prv - verts
@@ -295,17 +307,14 @@ def vertex_targets(degree: np.ndarray,
                    sp: SymParams) -> Tuple[np.ndarray, np.ndarray]:
     """Target sector angle and inclusion mask at each global vertex.
 
-    Returns (tau, mask) with mask == 1 where the vertex takes part in E_ang and
-    0 where it is excluded.  Degree-1 vertices (patch tips, a single incident
-    cell) are excluded from E_ang and frozen by the annealer; the network is
-    trivalent, so no degree >= 4 targets exist.
+    Returns (tau, mask) with mask == 1 where the vertex takes part in E_ang.
+    Every vertex in a trivalent network participates (degree 2 or 3); degree<=1
+    is a topological error and is caught by the annealer's invariant check.
     """
     degree = np.asarray(degree, dtype=int)
     tau = np.full(degree.shape[0], sp.target_deg3, dtype=float)
     mask = np.ones(degree.shape[0], dtype=float)
-
     tau[degree == 2] = sp.target_deg2
-    mask[degree <= 1] = 0.0
     return tau, mask
 
 
@@ -373,7 +382,6 @@ def build_vertex_index(cells: List[Cell],
         # cell) lie on the boundary rim.  The boundary edges are gid -> those two
         # rim neighbours, regardless of whether the rim vertices themselves are
         # degree 2 (closed rim) or degree 1 (open tip).
-        from collections import defaultdict
         by_cell = defaultdict(list)
         for (_cell, _li, prev_gid, next_gid) in neighbour_info[gid]:
             by_cell[id(_cell)].append((prev_gid, next_gid))
@@ -406,7 +414,6 @@ def build_vertex_index(cells: List[Cell],
         'refs': refs,
         'degree': degree,
         'boundary_edges': boundary_edges,
-        'neighbour_info': neighbour_info,
         'gmap': gmap,
     }
 
@@ -421,14 +428,6 @@ class SymEnergyReport:
     total: float = 0.0
     centre: float = 0.0
     angle: float = 0.0
-    centre_per_cell: Dict = None
-    angle_per_cell: Dict = None
-
-    def __post_init__(self):
-        if self.centre_per_cell is None:
-            self.centre_per_cell = {}
-        if self.angle_per_cell is None:
-            self.angle_per_cell = {}
 
 
 def _cell_gids(cell: Cell, verts_ccw: np.ndarray, perm, vidx: Dict) -> List[int]:
@@ -474,7 +473,6 @@ def total_energy_gradient(cells: List[Cell],
         if sp.k_center != 0.0:
             E_c, g_c = centre_angle_energy_and_grad(verts_ccw, sp.k_center, sp.centroid_mode)
             rep.centre += E_c
-            rep.centre_per_cell[id(cell)] = rep.centre_per_cell.get(id(cell), 0.0) + E_c
             np.add.at(grad, gids_arr, g_c)
 
         # ---- vertex-angle term (per cell) ----------------------------------
@@ -483,8 +481,8 @@ def total_energy_gradient(cells: List[Cell],
             Ja_over_la = J(a_hat) / l_a[:, None]      # arm to NEXT
             Jb_over_lb = J(b_hat) / l_b[:, None]      # arm to PREV
             g_v = Ja_over_la - Jb_over_lb             # d alpha_i / d r_i
-            nxt_arr = np.roll(gids_arr, -1)
-            prv_arr = np.roll(gids_arr, 1)
+            nxt_arr = _shift_neg(gids_arr)
+            prv_arr = _shift_pos(gids_arr)
             for ll in range(n_loc):
                 gg = gids_arr[ll]
                 m = mask[gg]
@@ -505,6 +503,43 @@ def total_energy(cells: List[Cell],
                  sp: SymParams,
                  vidx: Optional[Dict] = None
                  ) -> SymEnergyReport:
-    """Total symmetric energy and a per-cell breakdown (delegates to gradient)."""
-    rep, _g = total_energy_gradient(cells, sp, vidx)
+    """Total symmetric energy (energy-only fast path, no gradient computation).
+
+    数值上与 ``total_energy_gradient`` 的能量部分逐位一致（同一套项函数），
+    但跳过全部梯度累加 —— 线搜索每轮多次调用时的热路径。
+    """
+    if vidx is None:
+        vidx = build_vertex_index(cells)
+    rep = SymEnergyReport()
+    G = vidx['coords'].shape[0]
+    if G == 0 or not sp.active:
+        return rep
+
+    degree = vidx['degree']
+    tau, mask = vertex_targets(degree, sp)
+
+    for cell in cells:
+        raw = np.asarray(cell.points, dtype=float)
+        verts_ccw, perm = _as_ccw(raw)
+        if verts_ccw.shape[0] < 3:
+            continue
+        n_loc = verts_ccw.shape[0]
+        gids = _cell_gids(cell, verts_ccw, perm, vidx)
+
+        # ---- centre-angle term (per cell) ----------------------------------
+        if sp.k_center != 0.0:
+            E_raw, _delta, _phi, _u, _rho = centre_angle_terms(verts_ccw, sp.centroid_mode)
+            rep.centre += sp.k_center * E_raw
+
+        # ---- vertex-angle term (per cell) ----------------------------------
+        if sp.k_angle != 0.0:
+            alpha = interior_angle_terms(verts_ccw)[0]
+            for ll in range(n_loc):
+                gg = gids[ll]
+                if mask[gg] <= 0.0:
+                    continue
+                dev = alpha[ll] - tau[gg]
+                rep.angle += sp.k_angle * dev * dev
+
+    rep.total = rep.centre + rep.angle
     return rep

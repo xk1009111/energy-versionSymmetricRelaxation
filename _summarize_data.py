@@ -10,7 +10,7 @@ _summarize_data.py — 批量退火数据汇总（纯 openpyxl + numpy）。
 
 运行: python _summarize_data.py
 """
-import os, sys
+import os
 import numpy as np
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
@@ -21,20 +21,19 @@ from openpyxl.utils import get_column_letter
 # ============================================================================
 CONFIG = {
     # ---- 路径 ----
-    'base_dir': 'data_fixed',           # 数据根目录
-    'runs': list(range(1, 11)),          # run 编号列表
+    'base_dir': 'data',                 # batch_lam_net.py 输出根目录
+    'nets': ['grid02', 'grid10', 'random'],  # 初始网络名（文件夹名前缀）
+    'runs': list(range(10)),             # rep 编号列表（batch: rep=0..9）
 
     # ---- λ 配置 ----
-    'lam_dirs': ['L0', 'L1', 'L10', 'L100'],  # λ 子目录名
-    'lam_values': [0, 1, 10, 100],            # λ 数值（与 lam_dirs 一一对应）
+    'lam_dirs': ['L0', 'L0.1', 'L1', 'L10', 'L100'],   # λ 标签（与 batch 的 {lam:g} 一致）
+    'lam_values': [0, 0.1, 1, 10, 100],                # λ 数值（与 lam_dirs 一一对应）
 
     # ---- 迭代阶段 ----
     'iterations': [0, 1],                # [init, final]
-    'phase_map': {0: 'initial', 1: 'final'},
+    'phase_map': {0: 'init', 1: 'final'},  # batch 导出文件名中的 state 字段
 
     # ---- 文件类型（annealing GUI 导出的三种 xlsx）----
-    'file_types': ['ellipse', 'edgeAngle', 'ME_MA'],
-
     # ---- 分类规则 ----
     'mc_layer': 1,                       # 边缘细胞层号
     'three_way': ['MC', 'NC-MC', 'IC≥3'],  # mn 三分类名（层1 / 层2 / 层≥3）
@@ -49,7 +48,7 @@ CONFIG = {
 
     # ---- 列名映射（xlsx 中文列名 -> 内部通用 key）----
     'col_map': {
-        # ellipse
+        # ellipse — 中文
         'run': 'run',
         '细胞序号': 'No.',
         '长半轴': 'a',
@@ -59,16 +58,46 @@ CONFIG = {
         '细胞周长': 'P',
         '细胞面积': 'A',
         '当前细胞层': 'layer',
-        # edgeAngle
+        # ellipse — 英文
+        'Cell ID': 'No.',
+        'Major Semi-axis': 'a',
+        'Minor Semi-axis': 'b',
+        'Sum of Neighbor Edge Numbers': 'mn',
+        'Cell Edge Number': 'n',
+        'Cell Perimeter': 'P',
+        'Cell Area': 'A',
+        'Current Cell Layer': 'layer',
+        # edgeAngle — 中文
         '边数': 'n_ea',
         '内角': 'alpha',
         '夹边1': 'edge1',
-        # ME_MA
+        # edgeAngle — 英文
+        'Edge Number': 'n_ea',
+        'Interior Angle': 'alpha',
+        'Adjacent Edge 1': 'edge1',
+        # ME_MA — 中文
         '边缘边长(ME)': 'ME',
         '边缘角1(MA1)': 'MA1',
         '边缘角2(MA2)': 'MA2',
+        # ME_MA — 英文
+        'Margin Edge Length (ME)': 'ME',
+        'Margin Angle 1 (MA1)': 'MA1',
+        'Margin Angle 2 (MA2)': 'MA2',
     },
 }
+
+# ---- 环境变量覆盖（对照实验汇总用）----
+#   SUMMARY_BASE_DIR: 数据根目录（默认 data）
+if os.environ.get('SUMMARY_BASE_DIR'):
+    CONFIG['base_dir'] = os.environ['SUMMARY_BASE_DIR']
+
+# 只保留实际有数据的 λ（net_λ_rep{首个run} 目录存在），保持 lam_dirs/lam_values 对齐
+_present = [(d, v) for d, v in zip(CONFIG['lam_dirs'], CONFIG['lam_values'])
+            if any(os.path.isdir(os.path.join(CONFIG['base_dir'], f'{net}_{d}_rep{CONFIG["runs"][0]}'))
+                   for net in CONFIG['nets'])]
+if _present:
+    CONFIG['lam_dirs'] = [d for d, _ in _present]
+    CONFIG['lam_values'] = [v for _, v in _present]
 
 # ============================================================================
 # 样式常量
@@ -137,10 +166,14 @@ def three_way(rows, cfg):
 # 发现 & 读取
 # ============================================================================
 def discover_nets(cfg):
+    """batch_lam_net.py 输出为扁平结构 data/{net}_{lam}_rep{r}/，"""
     base = cfg['base_dir']
-    return sorted([d for d in os.listdir(base)
-                   if os.path.isdir(os.path.join(base, d))
-                   and any(os.path.isdir(os.path.join(base, d, l)) for l in cfg['lam_dirs'])])
+    out = []
+    for net in cfg.get('nets', []):
+        if any(os.path.isdir(os.path.join(base, f'{net}_{lam}_rep{cfg["runs"][0]}'))
+               for lam in cfg['lam_dirs']):
+            out.append(net)
+    return sorted(out)
 
 def read_xlsx_rows(path, cfg):
     wb = load_workbook(path, read_only=True, data_only=True)
@@ -154,10 +187,12 @@ def read_xlsx_rows(path, cfg):
     return [{cm.get(h, h): row[j] for j, h in enumerate(header)} for row in rows[1:]]
 
 def collect(base, net, lam, runs, it, phase, typ, cfg):
+    """batch_lam_net.py 目录结构:
+    data/{net}_{lam}_rep{r}/{net}_{lam}_rep{r}_{phase}_{typ}.xlsx"""
     frames = []
     for run in runs:
-        path = os.path.join(base, net, lam, f'run{run}',
-                            f'{it}_{phase}_{typ}.xlsx')
+        label = f'{net}_{lam}_rep{run}'
+        path = os.path.join(base, label, f'{label}_{phase}_{typ}.xlsx')
         if not os.path.exists(path): continue
         for row in read_xlsx_rows(path, cfg):
             row['run'] = run
@@ -224,7 +259,7 @@ def fit_c1_c2(delta_rows, cfg):
 # ============================================================================
 # 写入辅助
 # ============================================================================
-def _write_dist_alt(ws, start_r, title, groups_dict, col_key, bin_fn, labels, cfg, is_angle=False):
+def _write_dist_alt(ws, start_r, title, groups_dict, col_key, bin_fn, labels, cfg):
     ws.cell(row=start_r, column=1, value=title).font = TITLE_FONT
     r = start_r + 1
     n_bins = len(labels)
@@ -234,12 +269,7 @@ def _write_dist_alt(ws, start_r, title, groups_dict, col_key, bin_fn, labels, cf
         headers = ['统计量'] + labels + ['总数'] + ['均值'] + ['标准差']
         for j, h in enumerate(headers): style_header(ws.cell(row=r, column=j+1, value=h))
         r += 1
-        vals_raw = [row.get(col_key) for row in rows if row.get(col_key) is not None]
-        if is_angle:
-            vals = [float(v) * 180.0 / np.pi if isinstance(v, float) and v < 6.5 else float(v)
-                    for v in vals_raw]
-        else:
-            vals = [float(v) for v in vals_raw]
+        vals = [float(row.get(col_key)) for row in rows if row.get(col_key) is not None]
         bins = [0] * n_bins
         for v in vals:
             idx = bin_fn(v, cfg)
@@ -366,7 +396,10 @@ def write_delta_detail_block(ws, all_pairs_data):
 def process_net(base, net, cfg, all_c1):
     out_path = os.path.join(base, f'{net}_iteration_汇总.xlsx')
     runs = cfg['runs']
-    lam_dirs = cfg['lam_dirs']
+    # 该网络实际有数据的 λ（目录 {net}_{lam}_rep{r} 存在），避免空列
+    lam_dirs = [d for d in cfg['lam_dirs']
+                if any(os.path.isdir(os.path.join(base, f'{net}_{d}_rep{r}'))
+                       for r in runs)]
     its = cfg['iterations']
     phase_map = cfg['phase_map']
 
@@ -380,7 +413,7 @@ def process_net(base, net, cfg, all_c1):
             mm.setdefault(lam, {})[it] = collect(base, net, lam, runs, it, phase, 'ME_MA', cfg)
 
     # ---- 分类 ----
-    mc_ell, ic_ell, tway = {}, {}, {}
+    mc_ell, ic_ell = {}, {}
     mc_ea, ic_ea = {}, {}
     mc_mm = {}
     for lam in lam_dirs:
@@ -392,7 +425,6 @@ def process_net(base, net, cfg, all_c1):
             mc_ea[lam][it], ic_ea[lam][it] = mc_ic(ea[lam][it], cfg)
             mm_mc = [r for r in mm[lam][it] if int(r.get('layer', 0)) == cfg['mc_layer']]
             mc_mm[lam][it] = mm_mc
-        tway[lam] = three_way(ell[lam][0], cfg)
 
     # init 合并池
     ell_init_pool = []
@@ -653,7 +685,8 @@ def generate_c1_summary(base, all_c1, cfg):
         r += 1
         for j, h in enumerate(headers): style_header(ws.cell(row=r, column=j + 1, value=h))
         r += 1
-        for lam in cfg['lam_dirs']:
+        # 只列该网络实际有数据的 λ（net 间 λ 覆盖可以不同）
+        for lam in [d for d in cfg['lam_dirs'] if d in all_c1[net]]:
             results = all_c1[net][lam]
             _write_cell(ws, r, 1, net)
             _write_cell(ws, r, 2, lam)

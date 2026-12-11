@@ -9,8 +9,9 @@
 
     E = kappa_c * E_cen + kappa_a * E_ang,   lambda = kappa_a / kappa_c
 
-做过阻尼梯度下降（规范 §4.1），前向 Euler 同步更新所有顶点（决策 #6；
-kappa_c 固定为 1，lambda 为唯一无量纲输入，规范 §6.1 连续旋钮）。
+做过阻尼梯度下降（规范 §4.1）；线搜索路径为串行降序 Gauss-Seidel（|F| 大者
+先动），欧拉模式为固定步长同步更新。kappa_c 固定为 1，lambda 为唯一无量纲
+输入，规范 §6.1 连续旋钮。
 边缘顶点沿边界切向滑动（规范 §4.2，决策 #7），度数 1（贴片尖端）顶点冻结。
 
 与数学版（原几何规则实现，已删除）保持相同的调用接口（类名、init(params)、
@@ -27,6 +28,10 @@ annealing(cells)、统计属性 inner_points / marginal_points），GUI 无需�
                              角度硬约束在 lambda→∞ 的极限，规范 §6.1）；不勾选
                              时 lambda=1（软加权）。λ 扫描时可用下方 lam 显式覆盖。
     - lam            : 显式输入 lambda (kappa_a/kappa_c)；给出时优先于守卫默认。
+    - line_search    : True（默认）= 线搜索模式（折半回退，能量单调下降）；
+                       False = 欧拉模式（固定步长 μ·L0² 同步更新，无折半；
+                       μ 变为物理时间步 Δt/ζ，每顶点每轮位移仍受
+                       max_step_frac=0.1×平均边长上限约束）。
 
 注：能量模型本身（annealing.energy / annealing.physical_annealer）严格按规范
 实现；步长默认按 L0 归一化（有效步 = μ·L0²，位移 ≈ μ·L0），使 μ 成为无量纲
@@ -48,7 +53,7 @@ class Annealer:
     lam = 1.0
     inner_points = 0
     marginal_points = 0
-    _serial_descending = True
+    _line_search = True
 
     def __init__(self, params=None):
         """初始化退火器（能量版）。:param params: 参数字典，见模块 docstring。"""
@@ -89,17 +94,19 @@ class Annealer:
         self.k_center = 1.0
         self._freeze_marginal = not self.marginal_point_judge
 
-        # 串行降序退火（按 |F_v| 降序的 Gauss-Seidel 串行更新；默认开）
-        sd = params.get('serial_descending', 1)
-        if isinstance(sd, bool):
-            self._serial_descending = sd
-        elif isinstance(sd, (int, str)):
-            self._serial_descending = int(sd) == 1
+        # 求解模式：True（默认）= 线搜索（串行降序 Gauss-Seidel，折半回退，能量单调下降）；
+        # False = 欧拉模式（固定步长同步更新，μ 为物理时间步，位移上限仍生效）
+        ls = params.get('line_search', 1)
+        if isinstance(ls, bool):
+            self._line_search = ls
+        elif isinstance(ls, (int, str)):
+            self._line_search = int(ls) == 1
         else:
-            self._serial_descending = False
+            self._line_search = True
 
         print(f"mobility μ(=annealingRate)={self.annealingRate}, lambda(=kappa_a/kappa_c)={self.lam}, "
-              f"kappa_c={self.k_center}, marginal_slide={self.marginal_point_judge}")
+              f"kappa_c={self.k_center}, marginal_slide={self.marginal_point_judge}, "
+              f"line_search={self._line_search}")
         print("----------------------------")
 
     def annealing(self, cells):
@@ -118,7 +125,7 @@ class Annealer:
             centroid_mode="vertex",
             convex_guard=True,
             freeze_marginal=self._freeze_marginal,
-            serial_descending=self._serial_descending,
+            line_search=self._line_search,
         ))
         pa.one_round(cells, sp, eta=mu)
         self.inner_points = int(pa.inner_points)

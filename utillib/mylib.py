@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-from decimal import Decimal
 import math
 from utillib import fittinglib
 
@@ -74,40 +73,6 @@ class Point:
     def __str__(self):
         return str((self.x, self.y))
 
-# 线段类（直角坐标系）
-# Line segment class (rectangular coordinate system)
-class Line:
-    p1 = Point(0,0)
-    p2 = Point(0,0)
-    def __init__(self, p1, p2):
-        self.p1 = p1
-        self.p2 = p2
-
-    def __str__(self):
-        return str([self.p1, self.p2])
-
-
-# 线段类（极坐标系）
-# Line segment class (polar coordinate system)
-class Line_in_Polar_Coordinate_System:
-    cita = 0
-    r = 1
-    def __init__(self, cita, r):
-        self.cita = cita
-        self.r = r
-
-    def __str__(self):
-        return str([self.cita, self.r])
-
-    def getX(self):
-        # print(math.cos(self.cita))
-        return self.r * math.cos(self.cita)
-
-    def getY(self):
-        return self.r * math.sin(self.cita)
-
-
-
 # 细胞类
 # Cell class
 class Cell:
@@ -145,36 +110,32 @@ class Cell:
         Cell.cell_no+=1
         self.no=Cell.cell_no
 
-    # 计算中心点
+    # 计算中心点（shoelace 面积质心，float64；Decimal 版本慢 ~50×，已替换）
     # Computing center
     def setVertex(self):
         points=self.points
         if len(points) <= 2:
             return
 
-        area = Decimal(0.0)
-        x, y = Decimal(0.0), Decimal(0.0)
+        area = 0.0
+        x, y = 0.0, 0.0
         for i in range(len(points)):
-            # print('points[i]', points[i])
-            # print('points[i-1]', points[i-1])
-            lng = Decimal(points[i][0])
-            lat = Decimal(points[i][1])
-            nextlng = Decimal(points[i-1][0])
-            nextlat = Decimal(points[i-1][1])
+            lng = points[i][0]
+            lat = points[i][1]
+            nextlng = points[i-1][0]
+            nextlat = points[i-1][1]
 
-            tmp_area = (nextlng*lat - nextlat*lng)/Decimal(2.0)
+            tmp_area = (nextlng*lat - nextlat*lng)/2.0
             area += tmp_area
-            x += tmp_area*(lng+nextlng)/Decimal(3.0)
-            y += tmp_area*(lat+nextlat)/Decimal(3.0)
-        # print('x, area', x, area)
-        # print('self.vx, self.vy', self.vx, self.vy)
-        if math.fabs(x * area) < 1e-10:
+            x += tmp_area*(lng+nextlng)/3.0
+            y += tmp_area*(lat+nextlat)/3.0
+        if abs(area) < 1e-12:
             return
         x = x/area
         y = y/area
-        self.vx=float(x)
-        self.vy=float(y)
-        self.center_point=Point(float(x), float(y))
+        self.vx=x
+        self.vy=y
+        self.center_point=Point(x, y)
     # 设置面积
     # Set the area
     def setArea(self):
@@ -220,57 +181,4 @@ class Cell:
         ellipse_data['angle'] = float(geo[4])  # 设置椭圆与水平轴倾斜角数据 Set the data of inclination angle between ellipse and horizontal axis
 
         return ellipse_data  # 返回所有椭圆数据信息 Returns all ellipse data information
-
-
-# 退火细胞块类
-# Annealed cell block class
-class CellBlock:
-    cell1 = object
-    index1 = 0
-    cell2 = object
-    index2 = 0
-    cell3 = object
-    index3 = 0
-    point = Point(0,0)
-    triangle = [] # 拟合三角形点集，包含逆时针排列的三个点 The set of fitted triangle points contains three points arranged anticlockwise
-
-    def __init__(self):
-        self.cell1 = object
-        self.index1 = 0
-        self.cell2 = object
-        self.index2 = 0
-        self.cell3 = object
-        self.index3 = 0
-        self.point = Point(0,0)
-
-    def setCell1(self, c, i):
-        self.cell1 = c
-        self.index1 = i
-
-    def setCell2(self, c, i):
-        self.cell2 = c
-        self.index2 = i
-
-    def setCell3(self, c, i):
-        self.cell3 = c
-        self.index3 = i
-
-    def setPoint(self, p):
-        self.point = p
-
-    #计算三角形重心 Calculate the center of gravity of the triangle
-    def getTriCentreOfGravity(self):
-        if self.triangle[2] is None:
-            raise ValueError("triangle[2] is None, cannot compute centre of gravity")
-        x1 = self.triangle[0].x
-        y1 = self.triangle[0].y
-        x2 = self.triangle[1].x
-        y2 = self.triangle[1].y
-        x3 = self.triangle[2].x
-        y3 = self.triangle[2].y
-
-        xg = (x1+x2+x3) / 3 ;
-        yg = (y1+y2+y3) / 3 ;
-        #print('in:',xg,yg)
-        return Point(xg, yg)
 

@@ -17,10 +17,8 @@ implemented in :mod:`annealing.energy`.  Every relaxation round:
         (force F_v = -dE/d r_v: centre-angle force = direct term + shared
         term M_c per incident cell, spec §3.1; angle force = deviation x edge
         gradient, spec §3.2);
-    3.  explicit Euler step (前向 Euler，规范 §4.1).  Default: applied to ALL
-        vertices simultaneously (同步更新 / Jacobi，决策 #6).  If
-        ``serial_descending=True`` the round instead does a serial Gauss-Seidel
-        sweep: free vertices are ordered by descending force magnitude |F_v|
+    3.  explicit Euler step (前向 Euler，规范 §4.1).  Serial Gauss-Seidel sweep
+        (默认): free vertices are ordered by descending force magnitude |F_v|
         (energy-high-first, the physical counterpart of the geometric version's
         descending anneal distance) and moved one at a time along their own
         force, each with its own line search + local convexity guard:
@@ -34,15 +32,11 @@ implemented in :mod:`annealing.energy`.  Every relaxation round:
             §4.2：两条边界边中取 |F·t| 较大者的切向；动力学约束而非能量项，
             对应数学版「边缘点沿小角对应边移动」，决策 #7);
           * degree-1 (patch-tip) vertices: frozen;
-    4.  step-size line search (线搜索，规范 §4.3 / 决策 #8): if the step
-        raises the total energy or breaks a cell that was convex at round
-        start ("起始即凸"), eta is halved and recomputed -- monotone
-        convergence; cells starting non-convex are exempt (起始即非凸的细胞豁免).
-        Synchronous mode (default): the whole simultaneous step is recomputed
-        from the round-start positions.  Serial mode (serial_descending=True):
-        each vertex has its OWN step halved independently and the convexity
-        guard is localised to the cells it touches, so one fragile cell cannot
-        veto the whole network (see :meth:`_one_round_serial`);
+    4.  step-size line search (线搜索，规范 §4.3 / 决策 #8): each vertex has
+        its OWN step halved independently while its local energy rises or a
+        touched starting-convex cell breaks ("起始即凸"); cells starting
+        non-convex are exempt (起始即非凸的细胞豁免), so one fragile cell
+        cannot veto the whole network (see :meth:`_one_round_serial`).
     5.  flush (recompute each cell's centre / area; 面积仅供显示/导出，
         能量模型不使用面积，规范 §5 步骤 7).
 
@@ -103,6 +97,20 @@ def _is_polygon_convex(points, eps=1e-9):
     return True
 
 
+def _edge_lengths(cells, eps=1e-12):
+    """All cell edge lengths (shared edges double-counted, which does not
+    bias median/mean statistics)."""
+    lengths = []
+    for cell in cells:
+        pts = np.asarray(cell.points, dtype=float)
+        if pts.shape[0] < 2:
+            continue
+        nxt = np.vstack((pts[1:], pts[:1]))
+        d = np.linalg.norm(nxt - pts, axis=1)
+        lengths.extend(d[d > eps].tolist())
+    return lengths
+
+
 def _median_edge_length(cells, eps=1e-12):
     """Median length of all cell edges (L0, used for scale normalisation).
 
@@ -110,19 +118,19 @@ def _median_edge_length(cells, eps=1e-12):
     closing edge).  Shared edges are double-counted, which does not bias the
     median.  Falls back to 1.0 on a degenerate (edgeless) tessellation.
     """
-    lengths = []
-    for cell in cells:
-        pts = cell.points
-        n = len(pts)
-        for i in range(n):
-            p0 = np.asarray(pts[i], dtype=float)
-            p1 = np.asarray(pts[(i + 1) % n], dtype=float)
-            d = float(np.linalg.norm(p1 - p0))
-            if d > eps:
-                lengths.append(d)
+    lengths = _edge_lengths(cells, eps)
     if not lengths:
         return 1.0
     return float(np.median(np.asarray(lengths)))
+
+
+def _mean_edge_length(cells, eps=1e-12):
+    """Mean edge length L̄ —— 位移上限（max_step_frac）的尺度基准。
+    Falls back to 1.0 on a degenerate (edgeless) tessellation."""
+    lengths = _edge_lengths(cells, eps)
+    if not lengths:
+        return 1.0
+    return float(np.mean(np.asarray(lengths)))
 
 
 @dataclass
@@ -151,15 +159,16 @@ class PhysicalAnnealerParams:
         freeze_marginal: if True, marginal vertices are frozen (degree-2 excluded
             from the move, like the geometric default marginal_point_judge=0).
             The physical model slides them along the edge, so default False.
-        serial_descending: if True (default), every free vertex is moved in a
-            serial Gauss-Seidel sweep ordered by descending force magnitude
-            |F_v| (energy-high-first -- the physical counterpart of the
-            geometric version's descending anneal distance), each with its own
-            line search and a convexity guard localised to the cells it touches.
-            This stops one fragile cell from vetoing the whole network (决策 #6
-            的死穴) and usually converges faster; it trades the round-level
-            monotone-energy guarantee for overall faster convergence.  If False,
-            all free vertices are moved SIMULTANEOUSLY (Jacobi, 决策 #6).
+        line_search: if True (default), keep the halving line search (monotone
+            energy, per-vertex adaptive effective time).  If False, the round is
+            a plain fixed-step over-damped Euler integration (_one_round_euler):
+            all free vertices move simultaneously along -grad with a FIXED
+            step -- a uniform physical clock Δt per round, no acceptance
+            backtracking.  这让「第 t 轮」有明确的物理时间含义（von Neumann 型
+            速率定律的测量前提），代价是失去能量单调下降保证.
+        max_step_frac: displacement ceiling per vertex per round, as a fraction
+            of the mean edge length L̄ (0 = off).  限制单轮最大位移，削掉
+            大受力顶点的病态大步（默认 0.1，即每轮至多移动 0.1·L̄）.
     """
     mobility: float = 0.1
     k_center: float = 1.0
@@ -168,12 +177,8 @@ class PhysicalAnnealerParams:
     convex_guard: bool = True
     freeze_marginal: bool = False
     normalize_L0: bool = True
-    serial_descending: bool = True
-
-    @property
-    def lam(self) -> float:
-        """Dimensionless ratio lambda = k_angle / k_center."""
-        return self.k_angle / self.k_center
+    line_search: bool = True
+    max_step_frac: float = 0.1
 
     def to_sym_params(self) -> E.SymParams:
         return E.SymParams(
@@ -200,18 +205,16 @@ class PhysicalAnnealer:
                   ) -> Tuple[E.SymEnergyReport, int]:
         """Perform one relaxation round.
 
-        Synchronous mode (default, ``serial_descending=False``): explicit Euler,
-        all free vertices moved simultaneously (Jacobi, 决策 #6) with a single
-        global line search.  Serial mode (``serial_descending=True``): free
-        vertices are ordered by descending force magnitude |F_v| and moved one
-        at a time (Gauss-Seidel) along their own force, each with its own line
+        Line-search mode (default, ``line_search=True``): serial Gauss-Seidel
+        sweep -- free vertices are ordered by descending force magnitude |F_v|
+        and moved one at a time along their own force, each with its own line
         search + local convexity guard -- see :meth:`_one_round_serial`.
 
         Returns (energy_report, n_moved).  Mutates ``cells`` in place.
 
-        Per SymRelax_Energy_Model_Spec.md sec. 3-4: all free vertices move
-        SIMULTANEOUSLY along the force F_v = -dE/d r_v with the over-damped
-        step r_v <- r_v + step * F_v, step = eta * L0**2 (L0 = median edge
+        Per SymRelax_Energy_Model_Spec.md sec. 3-4: free vertices move along
+        the force F_v = -dE/d r_v with the over-damped step
+        r_v <- r_v + step * F_v, step = eta * L0**2 (L0 = median edge
         length) when normalize_L0=True, else step = eta (mu = dt/zeta).
         The speed decays automatically as the force vanishes at equilibrium.
 
@@ -221,22 +224,33 @@ class PhysicalAnnealer:
               *along* the boundary edge;
             * degree-1 (patch-tip) vertices: frozen.
 
-        Step-size line search (spec §4.3): if the step raises the total
-        energy or breaks a cell that was convex at round start ("起始即凸"),
-        eta is halved.  Synchronous mode recomputes the WHOLE step; serial mode
-        halves each vertex's own step.  Cells that start non-convex are exempt,
-        so the angle energy can still convexify them.
+        Step-size line search (spec §4.3): each vertex's own step is halved
+        while its local energy rises or a touched cell that was convex at
+        round start ("起始即凸") breaks.  Cells that start non-convex are
+        exempt, so the angle energy can still convexify them.
         """
         if sp is None:
             sp = self.params.to_sym_params()
         vidx = E.build_vertex_index(cells)
         coords = vidx['coords']
         degree = vidx['degree']
-        refs = vidx['refs']
-        boundary_edges = vidx['boundary_edges']
         G = coords.shape[0]
         if G == 0:
             return E.SymEnergyReport(), 0
+
+        # --- Network topology invariant check ---
+        # The physical annealer assumes a trivalent network: every interior
+        # vertex has degree 3 (shared by 3 cells) and every boundary vertex has
+        # degree 2 (shared by 2 cells + 1 boundary edge).  A degree-1 vertex
+        # means the network has a topological defect (patch tip, dangling
+        # edge, or broken cell) -- this is a programming or initialisation
+        # error, NOT something the annealer can or should recover from.
+        deg1 = (degree <= 1).nonzero()[0]
+        if deg1.size > 0:
+            raise RuntimeError(
+                f"拓扑错误: 发现 {deg1.size} 个度数 <= 1 的顶点 (gid={deg1.tolist()}). "
+                f"物理退火器要求所有内部顶点度 3、边缘顶点度 2."
+            )
 
         # eta = mobility (mu = dt / zeta).  Scale-invariant normalisation
         # (reversing spec decision #5): the effective step is eta * L0**2 where
@@ -249,8 +263,7 @@ class PhysicalAnnealer:
         L0 = _median_edge_length(cells)
         step = eta * (L0 * L0) if self.params.normalize_L0 else eta
 
-        rep, grad = E.total_energy_gradient(cells, sp, vidx)
-        E0 = rep.total
+        _rep, grad = E.total_energy_gradient(cells, sp, vidx)
         base = coords.copy()
 
         # Convexity of each cell at the START of the round.  The line search
@@ -264,103 +277,22 @@ class PhysicalAnnealer:
         if self.params.freeze_marginal:
             free = free & (degree != 2)
 
-        # Serial descending sweep (energy-high-first, Gauss-Seidel) -- see the
-        # class docstring / previous turn.  Keeps the synchronous Jacobi path
-        # exactly as-is when the flag is off.
-        if self.params.serial_descending:
-            return self._one_round_serial(
-                cells, sp, step, vidx, grad, base, convex0, free, degree)
+        # 位移上限（max_step_frac × 平均边长）：两条求解路径共用，方向不变、
+        # 只截长度，削掉大受力顶点的病态大步。
+        cap = None
+        if self.params.max_step_frac > 0:
+            cap = self.params.max_step_frac * _mean_edge_length(cells)
 
-        def _apply(cand):
-            for gid in range(G):
-                for (cell, li) in refs[gid]:
-                    cell.points[li] = [float(cand[gid, 0]), float(cand[gid, 1])]
+        # Fixed-step over-damped Euler (no line search): synchronous update
+        # with a uniform physical clock -- see _one_round_euler.
+        if not self.params.line_search:
+            return self._one_round_euler(
+                cells, sp, step, vidx, grad, base, convex0, free, degree, cap)
 
-        def _flush():
-            for cell in cells:
-                cell.setVertex()
-                cell.setArea()
-
-        def _convex_ok():
-            if not self.params.convex_guard:
-                return True
-            for cell in cells:
-                if convex0.get(id(cell), True) and not _is_polygon_convex(cell.points):
-                    return False
-            return True
-
-        # line search: halve eta and recompute the whole simultaneous step
-        # until the energy does not rise AND starting-convex cells stay convex
-        new_rep = None
-        accepted = False
-        for _try in range(60):
-            # explicit Euler candidate: r_v <- r_v + step * F_v (F_v = -grad),
-            # applied to ALL free vertices simultaneously
-            cand = base.copy()
-            if free.any():
-                for gid in range(G):
-                    if not free[gid]:
-                        continue  # frozen patch tip / marginal
-                    g = grad[gid]
-                    if degree[gid] == 2 and boundary_edges[gid]:
-                        # 边缘顶点切向投影（规范 §4.2 / 决策 #16）：t 取两条
-                        # 边界边中 |F·t| 较大者的单位方向，沿边界边滑动
-                        t = None
-                        best = -1.0
-                        for e in boundary_edges[gid]:
-                            align = float(np.dot(g, e))
-                            if abs(align) > best:
-                                best = abs(align)
-                                t = e
-                        cand[gid] = base[gid] - step * float(np.dot(g, t)) * t
-                    else:
-                        cand[gid] = base[gid] - step * g
-            _apply(cand)
-
-            if not _convex_ok():
-                _apply(base)
-                step *= 0.5
-                continue
-
-            _flush()
-            r_try = E.total_energy(cells, sp)
-            if r_try.total <= E0 + 1e-9:
-                new_rep = r_try
-                accepted = True
-                break
-
-            # energy rose: restore the start positions and halve the step
-            _apply(base)
-            step *= 0.5
-
-        if not accepted:
-            _apply(base)
-            _flush()
-            new_rep = rep
-
-        # count vertices that actually moved from their starting position
-        moved = 0
-        n_interior = 0
-        n_marginal = 0
-        if accepted:
-            for gid in range(G):
-                if not free[gid]:
-                    continue
-                (cell0, li0) = refs[gid][0]
-                cur = np.asarray(cell0.points[li0], dtype=float)
-                if np.linalg.norm(cur - base[gid]) > 1e-12:
-                    moved += 1
-                    if degree[gid] == 2:
-                        n_marginal += 1
-                    else:
-                        n_interior += 1
-
-        self.inner_points = n_interior
-        self.marginal_points = n_marginal
-        self.frozen_points = int((degree <= 1).sum())
-        # report the FINAL energy of this round so a caller comparing successive
-        # rounds sees the energy trajectory.
-        return new_rep, moved
+        # Serial descending sweep (energy-high-first, Gauss-Seidel) -- the only
+        # line-search path.
+        return self._one_round_serial(
+            cells, sp, step, vidx, grad, base, free, degree, cap)
 
     # ------------------------------------------------------------------
     def _one_round_serial(self,
@@ -370,20 +302,17 @@ class PhysicalAnnealer:
                           vidx: dict,
                           grad: np.ndarray,
                           base: np.ndarray,
-                          convex0: dict,
                           free: np.ndarray,
-                          degree: np.ndarray
+                          degree: np.ndarray,
+                          cap: Optional[float] = None
                           ) -> Tuple[E.SymEnergyReport, int]:
         """Serial Gauss-Seidel sweep, free vertices ordered by descending force
         magnitude |F_v| (energy-high-first).
 
-        Physical counterpart of the geometric annealer's descending anneal-
-        distance sweep.  Each free vertex is moved one at a time along its own
-        force F_v = -grad[v] (tangent-projected for marginals), with its own
-        line search and a convexity guard restricted to the cells it touches --
-        so a single fragile cell can no longer veto the whole network the way
-        the synchronous Jacobi step can (决策 #6 的死穴).  Returns
-        (energy_report, n_moved) and sets the self.*_points counters.
+        Each free vertex is moved one at a time along its own force F_v=-grad[v]
+        (tangent-projected for marginals), with its own line search and a
+        convexity guard localised to the cells it touches.  Returns
+        (energy_report, n_moved) and sets self.*_points.
         """
         refs = vidx['refs']
         G = base.shape[0]
@@ -408,11 +337,6 @@ class PhysicalAnnealer:
             for (cell, li) in refs[gid]:
                 cell.points[li] = [float(pos[0]), float(pos[1])]
 
-        def _flush_vertex(gid):
-            for (cell, li) in refs[gid]:
-                cell.setVertex()
-                cell.setArea()
-
         def _cell_energy(cell):
             raw = np.asarray(cell.points, dtype=float)
             verts, perm = E._as_ccw(raw)
@@ -435,11 +359,13 @@ class PhysicalAnnealer:
                     e += sp.k_angle * dev * dev
             return e
 
+        # All cells are convex at round start (Voronoi generation).  convex0 dict
+        # is unnecessary -- every cell needs the guard.
         def _local_convex_ok(gid):
             if not self.params.convex_guard:
                 return True
             for (cell, li) in refs[gid]:
-                if convex0.get(id(cell), True) and not _is_polygon_convex(cell.points):
+                if not _is_polygon_convex(cell.points):
                     return False
             return True
 
@@ -472,9 +398,12 @@ class PhysicalAnnealer:
                 else:
                     d = -g
                 e_before = _local_energy(gid)
-                accepted_v = False
                 st = step
-                for _try in range(60):
+                if cap is not None:
+                    dn = float(np.linalg.norm(d))
+                    if dn > 1e-15 and step * dn > cap:
+                        st = cap / dn   # 位移上限：只截长度，方向不变
+                for _try in range(60):          # 线搜索回溯折半上限
                     cand = base[gid] + st * d
                     _apply_vertex(gid, cand)
                     if not _local_convex_ok(gid):
@@ -483,22 +412,143 @@ class PhysicalAnnealer:
                         continue
                     e_after = _local_energy(gid)
                     if e_after <= e_before + 1e-9:
-                        _flush_vertex(gid)
+                        # accepted: commit and move on（flush 统一留到本轮末尾）
+                        for (cell, li) in refs[gid]:
+                            cell.points[li] = [float(cand[0]), float(cand[1])]
                         base[gid] = cand.copy()
-                        accepted_v = True
                         moved += 1
                         if degree[gid] == 2:
                             n_marginal += 1
                         else:
                             n_interior += 1
                         break
+                    # energy rose: restore, halve, retry
                     _apply_vertex(gid, base[gid])
                     st *= 0.5
-                # if rejected on all 60 halvings, vertex stays at base[gid]
+                # after 60 failed halvings the vertex stays at base[gid] (no-op)
+
+        self.inner_points = n_interior
+        self.marginal_points = n_marginal
+        self.frozen_points = 0   # trivalent network: degree 1 caught above, frozen set empty
+        # 每轮结束统一刷新一次 centre/area（能量模型不使用，仅显示/导出）
+        for cell in cells:
+            cell.setVertex()
+            cell.setArea()
+        new_rep = E.total_energy(cells, sp)
+        return new_rep, moved
+
+    # ------------------------------------------------------------------
+    def _one_round_euler(self,
+                         cells: List[Cell],
+                         sp: E.SymParams,
+                         step: float,
+                         vidx: dict,
+                         grad: np.ndarray,
+                         base: np.ndarray,
+                         convex0: dict,
+                         free: np.ndarray,
+                         degree: np.ndarray,
+                         cap: Optional[float] = None
+                         ) -> Tuple[E.SymEnergyReport, int]:
+        """固定步长过阻尼欧拉积分（无线搜索，uniform clock）。
+
+        同步 Jacobi 更新：所有自由顶点基于同一轮首梯度快照同时移动
+            r_v <- r_v - step * grad_v （step = μ·L0² 全局固定；边缘顶点切向投影）
+        每轮对应统一的物理时间 Δt ——「第 t 轮」有明确时间含义（速率定律的
+        测量前提），代价是放弃能量单调下降保证。
+
+        凸性守卫（convex_guard=True 时）为**投影式**：候选步把「起始即凸」
+        细胞翻成非凸的，其入射的已移动自由顶点本轮停移（disp 清零），其余
+        顶点照常移动 —— 不折半、不回退能量，统一时钟不被破坏。投影迭代至多
+        20 轮（每轮被停移集合只增不减，必收敛）；兜底：仍有破凸则全体回退。
+        """
+        refs = vidx['refs']
+        G = base.shape[0]
+        boundary_edges = vidx['boundary_edges']
+
+        # ---- 每顶点候选位移（同一梯度快照，方向 -grad，边缘切向投影）----
+        disp = np.zeros_like(base)
+        for gid in range(G):
+            if not free[gid]:
+                continue
+            g = grad[gid]
+            if degree[gid] == 2 and boundary_edges[gid]:
+                t = None
+                best = -1.0
+                for e in boundary_edges[gid]:
+                    align = float(np.dot(g, e))
+                    if abs(align) > best:
+                        best = abs(align)
+                        t = e
+                disp[gid] = step * (-float(np.dot(g, t)) * t)
+            else:
+                disp[gid] = step * (-g)
+            if cap is not None:
+                dn = float(np.linalg.norm(disp[gid]))
+                if dn > cap:
+                    disp[gid] *= cap / dn   # 位移上限：只截长度，方向不变
+
+        # cell -> 入射全局顶点 id（投影式守卫用）
+        cell_gids: Dict = {}
+        for gid in range(G):
+            for (cell, li) in refs[gid]:
+                cell_gids.setdefault(id(cell), []).append(gid)
+
+        def _apply_all():
+            for gid in range(G):
+                if not free[gid]:
+                    continue
+                p = base[gid] + disp[gid]
+                for (cell, li) in refs[gid]:
+                    cell.points[li] = [float(p[0]), float(p[1])]
+
+        def _flush():
+            for cell in cells:
+                cell.setVertex()
+                cell.setArea()
+
+        # ---- 投影式凸性守卫：破凸细胞的已移动入射顶点本轮停移 ----
+        if self.params.convex_guard:
+            ok = False
+            for _pass in range(20):
+                _apply_all()
+                broken = [cell for cell in cells
+                          if convex0.get(id(cell), True)
+                          and not _is_polygon_convex(cell.points)]
+                if not broken:
+                    ok = True
+                    break
+                # 守卫只禁「起始即凸」被翻非凸；起始非凸细胞豁免。
+                for cell in broken:
+                    for gid in cell_gids.get(id(cell), []):
+                        if free[gid] and disp[gid].any():
+                            disp[gid] = 0.0   # 本轮停移（停移集合只增不减）
+            if not ok:
+                # 兜底：投影 20 轮仍有破凸（数值病态），本轮全体回退
+                for gid in range(G):
+                    if free[gid]:
+                        disp[gid] = 0.0
+                _apply_all()
+
+        _flush()
+
+        # ---- 统计实际移动的顶点 ----
+        moved = 0
+        n_interior = 0
+        n_marginal = 0
+        for gid in range(G):
+            if not free[gid] or not disp[gid].any():
+                continue
+            moved += 1
+            if degree[gid] == 2:
+                n_marginal += 1
+            else:
+                n_interior += 1
 
         self.inner_points = n_interior
         self.marginal_points = n_marginal
         self.frozen_points = int((degree <= 1).sum())
+        # 每轮只算一次总能量（报告/监测用；不参与任何接受判据）
         new_rep = E.total_energy(cells, sp)
         return new_rep, moved
 

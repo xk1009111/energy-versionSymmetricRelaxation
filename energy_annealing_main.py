@@ -142,7 +142,6 @@ class AnnealingGUI:
 
         # 能量曲线历史：每项为 (step, E_total, E_cen, λ·E_ang)
         self.energy_history = []
-        self._stable_count = 0
 
         # 字体缩放比例（1.0 = 100%）
         self.font_scale = tk.DoubleVar(value=1.0)
@@ -413,7 +412,7 @@ class AnnealingGUI:
         w_lbl_rand_n.pack(side=tk.LEFT)
         self._reg_font(w_lbl_rand_n, 14)
         self._w_lbl_rand_n = w_lbl_rand_n
-        self.random_voronoi_seed = tk.StringVar(value="400")
+        self.random_voronoi_seed = tk.StringVar(value="100")
         self.w_ent_rand_n = tk.Entry(row_r, textvariable=self.random_voronoi_seed, width=6,
                  font=self._f(14))
         self.w_ent_rand_n.pack(side=tk.LEFT, padx=4)
@@ -452,68 +451,27 @@ class AnnealingGUI:
         self._reg_font(anneal_frame, 16, ('bold',))
         self._anneal_frame = anneal_frame
 
-        # λ（能量版）：连续旋钮，控制内角约束相对中心角约束的强度
+        # λ（能量版）：显式输入 κ_a/κ_c，控制内角约束相对中心角约束的强度
         lam_frame = tk.Frame(anneal_frame, bg='#f0f0f0')
         lam_frame.pack(fill=tk.X, padx=8, pady=4)
         w_lbl_lam = tk.Label(lam_frame, text=_('lambda_label'), bg='#f0f0f0',
-                              font=self._f(14))
+                             font=self._f(14))
         w_lbl_lam.pack(side=tk.LEFT)
         self._reg_font(w_lbl_lam, 14)
         self._w_lbl_lam = w_lbl_lam
 
         self.anneal_lam = tk.StringVar(value="1")
         w_ent_lam = tk.Entry(lam_frame, textvariable=self.anneal_lam, width=8,
-                              font=self._f(14))
+                             font=self._f(14))
         w_ent_lam.pack(side=tk.LEFT, padx=4)
         self._reg_font(w_ent_lam, 14)
         self._w_ent_lam = w_ent_lam
         self._lam_frame = lam_frame
 
-        # λ 退火调度（动态 λ）：勾选后 λ 从 λ_start 线性衰减到 λ_end
-        sched_frame = tk.Frame(anneal_frame, bg='#f0f0f0')
-        sched_frame.pack(fill=tk.X, padx=8, pady=(2, 4))
-        self.lam_sched_on = tk.BooleanVar(value=False)
-        self.lam_sched_chk = tk.Checkbutton(
-            sched_frame, text=_('lambda_schedule'), variable=self.lam_sched_on,
-            bg='#f0f0f0', font=self._f(13))
-        self.lam_sched_chk.pack(side=tk.LEFT)
-        self._reg_font(self.lam_sched_chk, 13)
-
-        se_frame = tk.Frame(anneal_frame, bg='#f0f0f0')
-        se_frame.pack(fill=tk.X, padx=8, pady=(0, 4))
-        w_lbl_ls = tk.Label(se_frame, text=_('lambda_start'), bg='#f0f0f0',
-                            font=self._f(13))
-        w_lbl_ls.pack(side=tk.LEFT)
-        self._reg_font(w_lbl_ls, 13)
-        self._w_lbl_ls = w_lbl_ls
-        self.lam_start = tk.StringVar(value="0")
-        w_ent_ls = tk.Entry(se_frame, textvariable=self.lam_start, width=6,
-                            font=self._f(13))
-        w_ent_ls.pack(side=tk.LEFT, padx=4)
-        self._reg_font(w_ent_ls, 13)
-
-        w_lbl_le = tk.Label(se_frame, text=_('lambda_end'), bg='#f0f0f0',
-                            font=self._f(13))
-        w_lbl_le.pack(side=tk.LEFT, padx=(10, 0))
-        self._reg_font(w_lbl_le, 13)
-        self._w_lbl_le = w_lbl_le
-        self.lam_end = tk.StringVar(value="1")
-        w_ent_le = tk.Entry(se_frame, textvariable=self.lam_end, width=6,
-                            font=self._f(13))
-        w_ent_le.pack(side=tk.LEFT, padx=4)
-        self._reg_font(w_ent_le, 13)
-
-        # 当前 λ 实时显示
-        self.lam_current_label = tk.Label(
-            anneal_frame, text=_('current_lambda') + ' --',
-            bg='#f0f0f0', font=self._f(13), anchor='w')
-        self.lam_current_label.pack(fill=tk.X, padx=8, pady=(0, 4))
-        self._reg_font(self.lam_current_label, 13)
-
         # 退火速率
         rate_frame = tk.Frame(anneal_frame, bg='#f0f0f0')
         rate_frame.pack(fill=tk.X, padx=8, pady=4)
-        w_lbl_rate = tk.Label(rate_frame, text=_('anneal_rate'), bg='#f0f0f0',
+        w_lbl_rate = tk.Label(rate_frame, text=_('anneal_rate_energy'), bg='#f0f0f0',
                  font=self._f(14))
         w_lbl_rate.pack(side=tk.LEFT)
         self._reg_font(w_lbl_rate, 14)
@@ -539,7 +497,19 @@ class AnnealingGUI:
         self._reg_font(w_ent_times, 14)
         self._rate_frame = rate_frame
 
-        # 注：串行降序退火、边缘顶点参与退火、内角平方和守卫均默认开启，不再提供开关。
+        # 求解模式：默认线搜索（折半回退，能量单调下降）；勾选后为欧拉模式
+        # （固定步长同步更新，无折半——μ 变为物理时间步，收敛靠轮数）
+        euler_frame = tk.Frame(anneal_frame, bg='#f0f0f0')
+        euler_frame.pack(fill=tk.X, padx=8, pady=(2, 4))
+        self.euler_mode_on = tk.BooleanVar(value=False)
+        self.euler_mode_chk = tk.Checkbutton(
+            euler_frame, text=_('euler_mode'), variable=self.euler_mode_on,
+            bg='#f0f0f0', font=self._f(13))
+        self.euler_mode_chk.pack(side=tk.LEFT)
+        self._reg_font(self.euler_mode_chk, 13)
+
+        # 注：串行降序退火为唯一线搜索路径；边缘顶点参与退火、内角平方和守卫
+        # 均默认开启，不再提供开关。
 
         # 退火按钮
         self.anneal_btn = tk.Button(anneal_frame, text=_('execute_annealing'),
@@ -862,12 +832,11 @@ class AnnealingGUI:
             try:
                 anneal_params = {
                     'annealingRate': float(self.anneal_rate.get()),
+                    'lam': float((self.anneal_lam.get() or '1').strip() or '1'),
+                    'line_search': not bool(self.euler_mode_on.get()),
                     'marginal_point_judge': 1,   # 默认参与
                     'inner_angle_sq_guard': 1,   # 默认有守卫
                 }
-                _lam = (self.anneal_lam.get() or '').strip()
-                if _lam:
-                    anneal_params['lam'] = float(_lam)
                 annealer = Annealer(anneal_params)
             except Exception:
                 annealer = Annealer()
@@ -877,7 +846,6 @@ class AnnealingGUI:
 
             # 5.5 能量曲线：清空并记入初始态基线（step 0）
             self.energy_history = []
-            self._stable_count = 0
             self._record_energy()
 
             # 6. 更新统计
@@ -916,12 +884,11 @@ class AnnealingGUI:
         try:
             anneal_params = {
                 'annealingRate': float(rate_str),
+                'lam': float((self.anneal_lam.get() or '1').strip() or '1'),
+                'line_search': not bool(self.euler_mode_on.get()),
                 'marginal_point_judge': 1,   # 默认参与
                 'inner_angle_sq_guard': 1,   # 默认有守卫
             }
-            _lam = (self.anneal_lam.get() or '').strip()
-            if _lam:
-                anneal_params['lam'] = float(_lam)
             annealer = Annealer(anneal_params)
         except Exception as e:
             messagebox.showerror(_('error'), _('error_param').format(error=str(e)), parent=self.root)
@@ -933,33 +900,9 @@ class AnnealingGUI:
         except Exception:
             times = 1
 
-        # —— 动态 λ 调度（线性衰减）——
-        # 勾选后 λ 从 λ_start 线性降到 λ_end，逐轮生效；未勾选则保持固定 λ 不变。
-        use_sched = bool(self.lam_sched_on.get())
-        lam0 = lam1 = None
-        if use_sched:
-            try:
-                lam0 = float((self.lam_start.get() or '0').strip() or '0')
-                lam1 = float((self.lam_end.get() or '1').strip() or '1')
-            except Exception:
-                use_sched = False
-        if use_sched:
-            try:
-                annealer.lam = lam0  # 初始轮用 λ_start
-            except Exception:
-                pass
-
         for i in range(times):
-            if use_sched:
-                # 线性衰减：第 0 轮 = λ_start，最后一轮 = λ_end
-                frac = 0.0 if times <= 1 else i / (times - 1)
-                annealer.lam = lam0 + (lam1 - lam0) * frac
             annealer.annealing(cellData.cells)
             cellData.flush()
-
-            if hasattr(self, 'lam_current_label'):
-                self.lam_current_label.config(
-                    text=_('current_lambda') + f" {annealer.lam:.3f}")
 
             inner_total, marginal_total = self._vertex_inner_marginal_totals()
             self._update_stats_panel(
@@ -999,7 +942,7 @@ class AnnealingGUI:
 
     def _export_data(self):
         """输出数据到 Excel"""
-        global cellData, annealer, param2
+        global cellData
         if cellData is None:
             messagebox.showwarning(_('warning'), _('warning_generate_first'), parent=self.root)
             return
@@ -1101,18 +1044,12 @@ class AnnealingGUI:
             self._anneal_frame.config(text=_('cell_annealer'), font=(self._default_font, scaled, 'bold'))
         if hasattr(self, '_w_lbl_rate'):
             self._w_lbl_rate.config(text=_('anneal_rate_energy'))
-        if hasattr(self, '_w_lbl_times'):
-            self._w_lbl_times.config(text=_('anneal_times'))
         if hasattr(self, '_w_lbl_lam'):
             self._w_lbl_lam.config(text=_('lambda_label'))
-        if hasattr(self, 'lam_sched_chk'):
-            self.lam_sched_chk.config(text=_('lambda_schedule'))
-        if hasattr(self, '_w_lbl_ls'):
-            self._w_lbl_ls.config(text=_('lambda_start'))
-        if hasattr(self, '_w_lbl_le'):
-            self._w_lbl_le.config(text=_('lambda_end'))
-        if hasattr(self, 'lam_current_label'):
-            self.lam_current_label.config(text=_('current_lambda') + ' --')
+        if hasattr(self, '_w_lbl_times'):
+            self._w_lbl_times.config(text=_('anneal_times'))
+        if hasattr(self, 'euler_mode_chk'):
+            self.euler_mode_chk.config(text=_('euler_mode'))
         if hasattr(self, 'anneal_btn'):
             self.anneal_btn.config(text=_('execute_annealing'))
         if hasattr(self, 'ellipse_btn'):

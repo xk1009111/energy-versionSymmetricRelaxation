@@ -7,7 +7,7 @@
 | window_title | 细胞退火工具 | Cell Annealing (Relaxation) Tool |
 | main_panel_title | 细胞退火参数配置 | Cell Annealing Configuration |
 | font_label | 字体: | Font: |
-| reset | 重置 | Reset |
+| font_reset | 重置 | Reset |
 
 ## 维诺图初始化
 
@@ -29,16 +29,8 @@
 | cell_annealer | 细胞退火器 | Cell Annealer |
 | anneal_rate_energy | 步长 μ (γ): | Step size μ (γ): |
 | anneal_times | 退火轮次: | Iterations: |
-| anneal_edge | 边缘顶点参与退火: | Include Marginal Vertices in Annealing: |
 | lambda_label | λ（=κ_a/κ_c）: | λ (=κ_a/κ_c): |
-| lambda_schedule | λ 退火调度（动态）: | λ Annealing Schedule (dynamic): |
-| lambda_start | λ 起点: | λ start: |
-| lambda_end | λ 终点: | λ end: |
-| current_lambda | 当前 λ: | Current λ: |
-| serial_descending | 串行降序 | Serial Descending |
-| yes | 是 | Yes |
-| no | 否 | No |
-| inner_vertices_hint | 内部顶点：若移动后对应3个内角平方和增大则禁止退火 | Inner Vertices: Forbid annealing if sum of squares of 3 interior angles increases after movement |
+| euler_mode | 欧拉模式（固定步长，无线搜索）: | Euler mode (fixed step, no line search): |
 | execute_annealing | 执行退火 | Execute Annealing |
 
 ## 辅助功能
@@ -69,7 +61,8 @@
 |------|------|------|
 | statistics | 统计信息 | Statistics |
 | inner_vertices_stat | 内部顶点总数/上轮退火数 | Total Inner Vertices / Moved Vertices (Previous Iteration) |
-| edge_vertices_stat | 边缘顶点总数/上轮退火数 | Total Marginal Vertices / Moved Vertices (Previous Iteration) |
+| marginal_points_stat | 边缘顶点总数/上轮退火数 | Total Marginal Vertices / Moved Vertices (Previous Iteration) |
+| current_anneal_round | 当前退火轮次 | Current Annealing Round |
 | total_cells | 细胞总数 | Total Cells |
 
 ## 工具栏
@@ -134,13 +127,6 @@
 | confirm_undo | 确定要回退到上次操作前的状态吗？ | Confirm to undo to the state before the last operation? |
 | success_undo | 已回退。 | Undone. |
 | error_undo | 回退失败。 | Undo failed. |
-
-## 语言切换
-
-| 键名 | 中文 | 英文 |
-|------|------|------|
-| lang_chinese | 中文 | 中文 |
-| lang_english | English | English |
 
 ## Excel 表头 - 椭圆拟合数据
 

@@ -65,7 +65,7 @@ Equilibrate a 2D cellular network toward physical equilibrium by minimizing a si
 
 - **Energy model** — The center-angle term $E_{\text{cen}}$ enforces *cell-level* symmetry (driving each cell toward self-symmetry / a regular polygon); the vertex interior-angle term $E_{\text{ang}}$ enforces *vertex-level* symmetry (120° at inner vertices, 90° orthogonal-to-boundary at marginal vertices).
 - **Gradient descent** — Each free vertex is updated by over-damped gradient descent with an L0-normalized step (displacement ≈ μ·L0), scale-invariant; vertices are swept in descending order of $|F_v|$ (serial-descending Gauss–Seidel), each with its own line search and a local convexity guard so that one fragile cell cannot veto the whole update.
-- **Configurable** — Relaxation factor μ (step size), center-angle energy weight λ (best at λ=1), marginal-vertex participation toggle, and dynamic λ scheduling (0→1).
+- **Configurable** — Relaxation factor μ (step size), iteration count, center-angle energy weight λ (best at λ=1), and solver mode (line search, default, or fixed-step Euler with a uniform physical clock).
 
 ### Ellipse Fitting
 
@@ -91,7 +91,7 @@ Export results to Excel (`.xlsx`):
 
 - Plots the energy curve in real time (accumulated per "Execute Annealing"), with annealing step on the x-axis and energy on the y-axis, breaking down into $E_{\text{total}}$, $E_{\text{cen}}$, and $\lambda E_{\text{ang}}$.
 - Shows convergence status: Stable / Converging / Not decreasing.
-- Supports configuring λ (center-angle energy weight) and its dynamic scheduling (0→1).
+- Supports configuring λ (center-angle energy weight).
 
 ***
 
@@ -239,7 +239,7 @@ uv run python energy_annealing_main.py
 The GUI provides:
 
 1. **Voronoi Initialization** — Configure network type and parameters, then generate.
-2. **Annealing** — Set relaxation factor μ, center-angle energy weight λ (and its dynamic scheduling), and marginal-vertex participation, then run single/multiple iterations; the energy observation window accumulates the energy curve in real time.
+2. **Annealing** — Set relaxation factor μ, center-angle energy weight λ, and the solver mode (line search / Euler), then run single/multiple iterations; the energy observation window accumulates the energy curve in real time.
 3. **Energy Observation Window** — Display the energy curve and convergence status (Stable / Converging / Not decreasing) in real time.
 4. **Ellipse Fitting** — Fit ellipses to all cells and overlay on display.
 5. **Data Export** — Save geometric and topological parameters of all cells to three Excel files.

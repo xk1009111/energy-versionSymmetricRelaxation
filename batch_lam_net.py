@@ -19,7 +19,7 @@ batch_lam_net.py —— λ × 初始网络类型 批量退火数据生成（能�
   - 每组 10 seeds（rep=0..9），共 3×3×10 = 90 次运行
   - 每次固定 100 轮；同 rep 跨 λ 共享同一初始网络（配对比较 Δ）
   - 退火器配置与 GUI 完全一致：边缘顶点参与（freeze_marginal=False）、
-    凸性守卫开、串行降序扫描（serial_descending=True）、L0 归一化开
+    凸性守卫开、串行降序扫描、L0 归一化开
 
 输出布局（每 run 一个子文件夹，初始态 + 终态各 3 个 xlsx）：
   data/{label}/  其中 label = {net}_L{λ}_rep{r}，如 grid02_L0_rep0
@@ -86,7 +86,7 @@ NETWORKS = [           # (network, k)；k 仅 grid 模式使用
     ("grid", 1.0),
     ("random", None),
 ]
-LAMBDAS = [100.0]
+LAMBDAS = [0, 0.1, 1.0, 10.0, 100.0]
 MU = 0.1
 ITERS = 100            # 每次运行固定退火轮数
 REPS = 10              # 每组种子数
@@ -94,8 +94,45 @@ MARGINAL = 1           # 边缘顶点参与退火（freeze_marginal=False）
 PARALLEL = True
 WORKERS = 10           # 18 核机器：10 个 rep 各占一进程（每 rep 内 9 次运行串行）
 
-OUT_DIR = os.path.join(os.getcwd(), "data")
+# ---- 退火器模式（对照实验用环境变量开关）----
+#   BATCH_LINE_SEARCH    1=线搜索（默认）  0=固定步长过阻尼欧拉（uniform clock）
+#   BATCH_MAX_STEP_FRAC  单轮位移上限（×平均边长，默认 0.1，0=关）
+LINE_SEARCH = os.environ.get("BATCH_LINE_SEARCH", "1") != "0"
+MAX_STEP_FRAC = float(os.environ.get("BATCH_MAX_STEP_FRAC", "0.1"))
+
+# ---- 实验矩阵 / 输出目录（环境变量可覆盖，对照实验用）----
+#   BATCH_NETS       逗号分隔网络名：grid02 / grid10 / random
+#   BATCH_LAMBDAS    逗号分隔 λ 值，如 "0.1,1"
+#   BATCH_REPS       rep 数（默认 10）
+#   BATCH_OUT_DIR    输出根目录（默认 data）
+_NET_ALIASES = {"grid02": ("grid", 0.2), "grid10": ("grid", 1.0),
+                "random": ("random", None)}
+if os.environ.get("BATCH_NETS"):
+    NETWORKS = [_NET_ALIASES[s.strip()]
+                for s in os.environ["BATCH_NETS"].split(",") if s.strip()]
+if os.environ.get("BATCH_LAMBDAS"):
+    LAMBDAS = [float(s) for s in os.environ["BATCH_LAMBDAS"].split(",") if s.strip()]
+if os.environ.get("BATCH_REPS"):
+    REPS = int(os.environ["BATCH_REPS"])
+#   BATCH_MUS        逗号分隔 μ 值，如 "0.01,0.05,0.1,0.2,0.5"；
+#                    多个 μ 时 label 编入 mu 字段（单 μ 保持旧格式，兼容旧数据续跑/汇总）
+MUS = [MU]
+if os.environ.get("BATCH_MUS"):
+    MUS = [float(s) for s in os.environ["BATCH_MUS"].split(",") if s.strip()]
+_MU_IN_LABEL = len(MUS) > 1
+#   BATCH_RUN_ID_OFFSET  run_id 全局偏移：多个批任务并行时导出文件名
+#                        （ellipse_{times}.xlsx，times=run_id*2）会撞车，
+#                        给每个并行批一个不重叠的偏移即可（如 1000、2000）
+RUN_ID_OFFSET = int(os.environ.get("BATCH_RUN_ID_OFFSET", "0"))
+
+OUT_DIR = os.path.join(os.getcwd(), os.environ.get("BATCH_OUT_DIR", "data"))
 os.makedirs(OUT_DIR, exist_ok=True)
+
+# 分块运行（平台后台任务约 90 分钟会被强制回收）：CHUNK_LIMIT_SEC>0 时，
+# 每个进程在完成一个完整 run 后检查耗时，超时则提前收工；
+# 已完成的 run 靠断点续跑逻辑跳过，剩余部分由下一块补齐。0 = 不限时。
+CHUNK_LIMIT_SEC = float(os.environ.get("CHUNK_LIMIT_SEC", "0"))
+START_TIME = time.time()
 
 # 能量测量统一用裸和（k_center=1, k_angle=1），仅用于控制台进度日志
 SP_REPORT = dict(k_center=1.0, k_angle=1.0, centroid_mode="vertex")
@@ -167,14 +204,15 @@ def cleanup_stray(times):
 
 
 # ========================== 单次运行 ==========================
-def run_single(init_cells, network, k, lam, rep, run_id, seed):
+def run_single(init_cells, network, k, lam, mu, rep, run_id, seed):
     """一次运行：初态导出 → ITERS 轮退火 → 终态导出。
 
-    run_id ∈ [0, 90)：全局唯一，currentTimes 用 run_id*2（初态）/ *2+1（终态）。
-    返回 (label, E_init, E_final, elapsed_sec)（仅供控制台日志）。
+    run_id：全局唯一，currentTimes 用 run_id*2（初态）/ *2+1（终态）。
+    返回 (label, E_init, E_final, elapsed_sec)，E 为裸和能量对象
+    （含 .total/.centre/.angle 分解，供控制台过冲诊断）。
     """
     nk = netkey(network, k)
-    label = f"{nk}_L{lam:g}_rep{rep}"
+    label = f"{nk}_L{lam:g}" + (f"_mu{mu:g}" if _MU_IN_LABEL else "") + f"_rep{rep}"
     t0 = time.time()
 
     cells = copy.deepcopy(init_cells)
@@ -202,17 +240,18 @@ def run_single(init_cells, network, k, lam, rep, run_id, seed):
 
     # ---- 退火（配置与 GUI Annealer 完全一致）----
     pa = PhysicalAnnealer(PhysicalAnnealerParams(
-        mobility=MU,
+        mobility=mu,
         k_center=1.0,
         k_angle=lam,
         centroid_mode="vertex",
         convex_guard=True,
         freeze_marginal=not bool(MARGINAL),
         normalize_L0=True,       # GUI 有效默认：有效步 = μ·L0²
-        serial_descending=True,  # GUI 有效默认：按 |F| 降序串行扫描
+        line_search=LINE_SEARCH,              # 0 = 固定步长欧拉（uniform clock）
+        max_step_frac=MAX_STEP_FRAC,          # 单轮位移上限（×平均边长）
     ))
     for _ in range(ITERS):
-        pa.one_round(cells, sp_run, eta=MU)
+        pa.one_round(cells, sp_run, eta=mu)
 
     # ---- 终态导出 ----
     cd.flush()
@@ -227,31 +266,49 @@ def run_single(init_cells, network, k, lam, rep, run_id, seed):
         cleanup_stray(t_fin)
         raise
 
-    return label, float(e0.total), float(e1.total), round(time.time() - t0, 2)
+    return label, e0, e1, round(time.time() - t0, 2)
 
 
 # ========================== 单 rep 流程 ==========================
 def run_rep(rep):
-    """跑完某个 rep 下全部 (网络 × λ) 组合，共 9 次。"""
+    """跑完某个 rep 下全部 (网络 × λ × μ) 组合。"""
     seed = 1000 + rep * 100
-    total = len(NETWORKS) * len(LAMBDAS)
+    total = len(NETWORKS) * len(LAMBDAS) * len(MUS)
     done = 0
     for net_i, (network, k) in enumerate(NETWORKS):
         init_cells = make_initial(network, k, seed)
         for lam_i, lam in enumerate(LAMBDAS):
-            done += 1
-            run_id = rep * (len(NETWORKS) * len(LAMBDAS)) + net_i * len(LAMBDAS) + lam_i
-            nk = netkey(network, k)
-            label = f"{nk}_L{lam:g}_rep{rep}"
-            print(f"[rep{rep} {done}/{total}] {label} "
-                  f"(n_init={len(init_cells)})", flush=True)
-            try:
-                lb, e0, e1, dt = run_single(init_cells, network, k, lam, rep, run_id, seed)
-                print(f"[rep{rep}] {lb} done "
-                      f"E_total {e0:.3f}->{e1:.3f} ({dt}s)", flush=True)
-            except Exception as e:
-                traceback.print_exc()
-                print(f"[rep{rep}] {label} FAILED: {e}", flush=True)
+            for mu_i, mu in enumerate(MUS):
+                done += 1
+                if CHUNK_LIMIT_SEC and time.time() - START_TIME > CHUNK_LIMIT_SEC:
+                    print(f"[rep{rep}] 分块时限 {CHUNK_LIMIT_SEC:.0f}s 已到，"
+                          f"rep{rep} 提前收工", flush=True)
+                    return rep
+                n_combo = len(LAMBDAS) * len(MUS)
+                run_id = ((rep * (len(NETWORKS) * n_combo)
+                           + net_i * n_combo + lam_i * len(MUS) + mu_i)
+                          + RUN_ID_OFFSET)
+                nk = netkey(network, k)
+                label = (f"{nk}_L{lam:g}"
+                         + (f"_mu{mu:g}" if _MU_IN_LABEL else "") + f"_rep{rep}")
+                # 断点续跑：终态已导出的 run 视为完整，直接跳过
+                if os.path.exists(os.path.join(OUT_DIR, label,
+                                               f"{label}_final_ellipse.xlsx")):
+                    print(f"[rep{rep} {done}/{total}] {label} SKIP (final 已存在)",
+                          flush=True)
+                    continue
+                print(f"[rep{rep} {done}/{total}] {label} "
+                      f"(n_init={len(init_cells)})", flush=True)
+                try:
+                    lb, e0, e1, dt = run_single(init_cells, network, k, lam, mu,
+                                                rep, run_id, seed)
+                    print(f"[rep{rep}] {lb} done "
+                          f"E {e0.total:.3f}(cen{e0.centre:.2f}/ang{e0.angle:.2f}) -> "
+                          f"{e1.total:.3f}(cen{e1.centre:.2f}/ang{e1.angle:.2f}) "
+                          f"({dt}s)", flush=True)
+                except Exception as e:
+                    traceback.print_exc()
+                    print(f"[rep{rep}] {label} FAILED: {e}", flush=True)
     return rep
 
 
@@ -268,7 +325,8 @@ def run():
         for rep in range(REPS):
             run_rep(rep)
 
-    # 清点产物：90 个子文件夹 × 6 个 xlsx
+    # 清点产物：每 run 一个子文件夹 × 6 个 xlsx
+    n_runs = REPS * len(NETWORKS) * len(LAMBDAS) * len(MUS)
     n_dirs = 0
     n_files = 0
     for name in sorted(os.listdir(OUT_DIR)):
@@ -277,8 +335,7 @@ def run():
             n_dirs += 1
             n_files += sum(1 for f in os.listdir(sub) if f.endswith(".xlsx"))
     print(f"\n完成：{n_dirs} 个 run 文件夹 / {n_files} 个 xlsx"
-          f"（期望 {REPS * len(NETWORKS) * len(LAMBDAS)} 文件夹 / "
-          f"{REPS * len(NETWORKS) * len(LAMBDAS) * 6} 文件），"
+          f"（期望 {n_runs} 文件夹 / {n_runs * 6} 文件），"
           f"总耗时 {time.time() - t_start:.0f}s", flush=True)
     print(f"输出目录：{OUT_DIR}", flush=True)
 

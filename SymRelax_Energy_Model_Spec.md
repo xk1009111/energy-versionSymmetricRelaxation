@@ -6,6 +6,18 @@
 
 ***
 
+## Preliminary Simulation Results (Summary)
+
+Preliminary observations from batch annealing experiments (grid-perturbed / uniform-random Voronoi networks, multiple $\lambda$, multiple repetitions):
+
+1. **Total area conserved, area redistributed**: energy-version annealing barely changes the network's total area, but significantly increases the mean area of MC (marginal cells) and decreases that of IC (internal cells), shifting the A(n) fitted lines for n-6 downward and for n-5 upward overall.
+2. **Proximity to EMIP**: energy-version annealing drives cell configurations very close to EMIP, even when the initial network is a uniform random Voronoi tessellation.
+3. **Solver-mode difference**: the line-search mode (serial descending Gauss–Seidel, default) reaches closer to EMIP than the fixed-step Euler mode.
+
+(This section is a summary of observed simulation results, not part of the normative spec; algorithm logic and formulas follow in the sections below.)
+
+***
+
 ## 0. Positioning and Overview
 
 **Mathematical version**: a set of geometric rules — fit $n_c$ optimal rays → take the triangle centroid as the target point → move; boundary points slide along the boundary; use "cancel the move if it increases $\sum\alpha^2$" as a hard angle gate.
@@ -480,9 +492,9 @@ $0=\frac{d}{d\lambda}E(\lambda\mathbf r)\Big|_{\lambda=1}=\sum_v\nabla_{\mathbf 
 3. $\varphi_c$ takes the **arithmetic mean** (not circular-mean).
 4. Interior target angle $2\pi/3$, boundary target angle $\pi/2$, both **derived from foam force balance**, not empirical constants.
 5. Motion = **over-damped gradient descent** (forward Euler), $\Delta\mathbf r=\text{step}\cdot\mathbf F$; **introduce $L_0$ median-edge-length normalization**: $\text{step}=\mu L_0^{2}$, per-round displacement $\approx\mu L_0$ (on by default; can be turned off via `PhysicalAnnealerParams.normalize_L0=False`).
-6. Vertices use **descending $|\mathbf F_v|$ Gauss–Seidel serial update** (on by default); the convexity guard is localized to incident cells. The synchronous Jacobi update remains an optional mode (set `serial_descending=False`) but easily freezes large random networks, so it is not recommended.
+6. Vertices use **descending $|\mathbf F_v|$ Gauss–Seidel serial update**; the convexity guard is localized to incident cells. (The synchronous Jacobi update has been **removed**; the serial sweep is the only line-search path.)
 7. Boundary vertices **slide along the boundary tangent** (tangent projection).
-8. Line search: **under the serial scheme each vertex does its own**; the convexity guard is localized to the cells incident to that vertex; cells already non-convex at the start are exempt (when `serial_descending=False` this degrades to a global line search).
+8. Line search: **each vertex does its own**; the convexity guard is localized to the cells incident to that vertex; cells already non-convex at the start are exempt.
 9. The interior-angle constraint is upgraded from a binary switch to a **continuous knob $\lambda=\kappa_a/\kappa_c$**.
 10. $\varphi_c$ and "optimal rays" share the same solution, but **only the phase is taken**; its role is **gauge fixing** (absorbing overall rotation, guaranteeing the energy's rotation invariance), **not** a target configuration. Neither the ray geometry nor a target point is constructed.
 11. $E_{\mathrm{cen}}$ **constrains direction only, not radius** (the center-angle force is purely azimuthal); cell size is determined by $E_{\mathrm{ang}}$ and initial conditions.
@@ -492,7 +504,7 @@ $0=\frac{d}{d\lambda}E(\lambda\mathbf r)\Big|_{\lambda=1}=\sum_v\nabla_{\mathbf 
 15. $E_{\mathrm{cen}}$ and $E_{\mathrm{ang}}$ are always **bare sums without stiffness**; $\kappa_c,\kappa_a$ appear only once, in the total energy $E=\kappa_cE_{\mathrm{cen}}+\kappa_aE_{\mathrm{ang}}$.
 16. A boundary vertex has **2 boundary edges**; the sliding direction is the tangent of the edge with the larger $\lvert\mathbf F\cdot\hat{\mathbf t}\rvert$ among the two (§4.2).
 17. The model has **three zero modes**: translation, rotation, expansion. The expansion zero mode is given by the virial identity $\sum_v\mathbf F_v\cdot\mathbf r_v=0$ and **cannot** be argued from "force sum is zero" (which only proves the translation zero mode).
-18. $\lambda$ **defaults to 1**; supports a **dynamic schedule** (homotopy / continuation method): once enabled, $\lambda$ decays linearly from `lam_start` to `lam_end` (default $0\to1$), recomputed each round — first pushing vertices toward the 120° manifold with a larger $\lambda$ as warm-up, then dropping to 1 for fine convergence. The static-$\lambda$ mode leaves the schedule unchecked.
+18. $\lambda$ **defaults to 1**. A **dynamic schedule** (homotopy $0\to1$: a larger $\lambda$ first pushes vertices toward the 120° manifold as warm-up, then drops to 1 for fine convergence) is an accepted design option, but is **not implemented** in the current code (no `lam_start`/`lam_end` parameters, no GUI switch).
 
 ***
 
@@ -518,6 +530,7 @@ $0=\frac{d}{d\lambda}E(\lambda\mathbf r)\Big|_{\lambda=1}=\sum_v\nabla_{\mathbf 
 - **Clarification (§3.2.2 traversal scope)**: an internal edge is traversed once by **each of its two cells and both must be accumulated** (different weights, no de-duplication); marginal cells' boundary edges also participate in the traversal. Plus added the step-by-step equivalence derivation and the sign self-check.
 - **Correction (§3.2 boundary-vertex term count note)**: the count of 6 is correct, but the old explanation "2 edges each belonging to 2 cells" was wrong; in fact the internal edge belongs to 2 cells (2 terms) + the 2 boundary edges each belong to 1 cell (1 term each) = 4 terms.
 - **Clarification (§5 flow)**: step 1 records the **2** boundary-edge directions of boundary vertices; step 3 accumulates **force** not gradient; step 7's recomputed **area does not enter the energy** (display/export only), and the centroid is computed directly from vertex coordinates in step 2 of the next round.
+- **Removal (solver modes)**: the synchronous Jacobi line-search mode (`serial_descending=False`) was **deleted**; the descending-$|\mathbf F_v|$ serial Gauss–Seidel sweep is now the only line-search path, and the `serial_descending` parameter was removed from `PhysicalAnnealerParams`. The fixed-step Euler mode (uniform physical clock, for dynamics measurement) is retained.
 - **This-round revision (aligned with code / introduction)**: ① the update order was changed from "synchronous update" to **Gauss–Seidel serial update in descending $|\mathbf F_v|$ order** (default), with the convexity guard localized to incident cells (§4.3, §5 step 6, §6 correspondence table, §9 decision #6); ② **L0 median-edge-length normalization** was introduced ($\text{step}=\mu L_0^{2}$, displacement $\approx\mu L_0$, on by default, `normalize_L0=False` to turn off), superseding the old "no L0" wording (§4.1, §9 decision #5); ③ the line search was changed from "whole-step global veto" to **per-vertex, with localized convexity guard** (§4.3, §9 decision #8); ④ $\lambda$ **default = 1** and a **dynamic schedule** $0\to1$ (homotopy, recomputed each round) were added to §9 decision #18; ⑤ the synchronous Jacobi update is retained as an optional mode (`serial_descending=False`).
 
 ***
@@ -527,6 +540,18 @@ $0=\frac{d}{d\lambda}E(\lambda\mathbf r)\Big|_{\lambda=1}=\sum_v\nabla_{\mathbf 
 > 能量版对称退火算法由 Kai Xu 借助 Hy4 大语言模型（LLM）将数学版对称退火算法（Xu et al. 2026, arXiv:2606.18604）转换为能量版得到。
 > 本文只确定算法逻辑、公式与参数定义。不含任何验证、测试、数值实验内容。
 > 逻辑确认后再进入实现层。
+
+***
+
+## 初步模拟结果
+
+对批量退火实验（grid 扰动 / random 均匀随机维诺图，多 $\lambda$、多 rep）的初步观察：
+
+1. **总面积守恒、面积重分布**：能量版退火对网络总面积影响不大，但显著增大 MC（边缘细胞）平均面积、降低 IC（内部细胞）平均面积，进而导致 n-6 与 n-5 的 A(n) 拟合线分别整体下移与上移。
+2. **接近 EMIP**：能量版退火可使细胞构型非常接近 EMIP，即使初始网络是均匀随机维诺图也能达到。
+3. **求解模式差异**：线搜索（串行降序 Gauss–Seidel，默认）比固定步长欧拉法在 EMIP 接近度上更高。
+
+（本节为模拟现象摘要，非规范正文；算法逻辑与公式见后续各节。）
 
 ***
 
@@ -1005,9 +1030,9 @@ $0=\frac{d}{d\lambda}E(\lambda\mathbf r)\Big|_{\lambda=1}=\sum_v\nabla_{\mathbf 
 3. $\varphi_c$ 取**算术平均**（非圆量平均）。
 4. 内部目标角 $2\pi/3$、边缘目标角 $\pi/2$，二者均为**泡沫力平衡导出**，非经验常数。
 5. 移动 = **过阻尼梯度下降**（前向 Euler），$\Delta\mathbf r=\text{step}\cdot\mathbf F$；**引入 $L_0$ 中位边长归一化**：$\text{step}=\mu L_0^{2}$，每轮位移 $\approx\mu L_0$（默认开启，可在 `PhysicalAnnealerParams.normalize_L0=False` 时关）。
-6. 顶点按 $|\mathbf F_v|$ **降序的 Gauss–Seidel 串行更新**（默认开启）；凸性守卫局部化到入射细胞。同步 Jacobi 更新仍为可选模式（设 `serial_descending=False`），但易致大随机网冻结，不推荐。
+6. 顶点按 $|\mathbf F_v|$ **降序的 Gauss–Seidel 串行更新**；凸性守卫局部化到入射细胞。（同步 Jacobi 更新已**移除**，串行为唯一线搜索路径。）
 7. 边缘顶点**沿边界切向滑动**（切向投影）。
-8. 线搜索：**串行方案下每个顶点各自做**；凸性守卫局部化到该顶点入射的细胞；起始即非凸的细胞豁免（设 `serial_descending=False` 时退化为全局线搜索）。
+8. 线搜索：**每个顶点各自做**；凸性守卫局部化到该顶点入射的细胞；起始即非凸的细胞豁免。
 9. 内角约束从二元开关升级为**连续旋钮 $\lambda=\kappa_a/\kappa_c$**。
 10. $\varphi_c$ 与「最优射线」同解，但**只取相位**；其作用为**规范固定**（吸收整体旋转、保证能量旋转不变性），**不是**目标构型。射线几何与目标点均不构造。
 11. $E_{\mathrm{cen}}$ **只约束方向、不约束半径**（中心角力为纯方位力）；细胞大小由 $E_{\mathrm{ang}}$ 与初始条件决定。
@@ -1017,7 +1042,7 @@ $0=\frac{d}{d\lambda}E(\lambda\mathbf r)\Big|_{\lambda=1}=\sum_v\nabla_{\mathbf 
 15. $E_{\mathrm{cen}}$、$E_{\mathrm{ang}}$ 一律为**不含刚度的裸和**；$\kappa_c,\kappa_a$ 只在总能量 $E=\kappa_cE_{\mathrm{cen}}+\kappa_aE_{\mathrm{ang}}$ 中出现一次。
 16. 边缘顶点有 **2 条边界边**；滑动方向取两条边中 $\lvert\mathbf F\cdot\hat{\mathbf t}\rvert$ 较大者的切向（§4.2）。
 17. 模型有**三个零模**：平移、旋转、膨胀。膨胀零模由位力恒等式 $\sum_v\mathbf F_v\cdot\mathbf r_v=0$ 给出，**不能**用「力求和为零」论证（那只证明平移零模）。
-18. $\lambda$ **默认 = 1**；支持**动态调度**（同伦/连续法）：勾选后 $\lambda$ 从 `lam_start` 线性衰减到 `lam_end`（默认 $0\to1$），每轮重算——先以较大 $\lambda$ 把顶点推向 120° 流形预热，再降到 1 精细收敛。静态 $\lambda$ 模式不勾选调度。
+18. $\lambda$ **默认 = 1**。**动态调度**（同伦 $0\to1$：先以较大 $\lambda$ 把顶点推向 120° 流形预热，再降到 1 精细收敛）为已确认的设计选项，但**当前代码未实现**（无 `lam_start`/`lam_end` 参数，无界面开关）。
 
 ***
 
@@ -1047,5 +1072,6 @@ $0=\frac{d}{d\lambda}E(\lambda\mathbf r)\Big|_{\lambda=1}=\sum_v\nabla_{\mathbf 
 - **澄清（§3.2.2 遍历范围）**：内边被所属两个细胞**各遍历一次且都要累加**（权重不同，不可去重）；边缘细胞的边界边同样参与遍历。另补充等价性的逐步推导与符号自检。
 - **修正（§3.2 边缘顶点项数说明）**：项数 6 正确，但原解释「2 条边各属于 2 个细胞」有误；实为内边属 2 细胞（2 项）+ 2 条边界边各属 1 细胞（各 1 项）= 4 项。
 - **澄清（§5 流程）**：步骤 1 记录边缘顶点的 **2 条**边界边方向；步骤 3 累加的是**力**而非梯度；步骤 7 的重算**面积不参与能量**（仅供显示/导出），质心由下一轮步骤 2 直接算出。
+- **移除（求解模式）**：同步 Jacobi 线搜索模式（`serial_descending=False`）已**删除**；按 $|\mathbf F_v|$ 降序的串行 Gauss–Seidel 扫描为唯一线搜索路径，`serial_descending` 参数已从 `PhysicalAnnealerParams` 移除。固定步长欧拉模式（统一物理时钟，用于动力学测量）保留。
 - **本轮修订（与代码 / introduction 对齐）**：① 移动顺序由「同步更新」改为**按 $|\mathbf F_v|$ 降序的 Gauss–Seidel 串行更新**（默认），凸性守卫局部化到入射细胞（§4.3、§5 步骤 6、§6 对应表、§9 决策 #6）；② 引入 **L0 中位边长归一化**（$\text{step}=\mu L_0^{2}$，位移 $\approx\mu L_0$，默认开启，`normalize_L0=False` 可关），撤销原「不引入 L0」的写法（§4.1、§9 决策 #5）；③ 线搜索由「整步全局否决」改为**逐顶点各自做**、凸性守卫局部化（§4.3、§9 决策 #8）；④ 补充 $\lambda$ **默认 = 1** 与**动态调度** $0\to1$（同伦法，每轮重算）写入 §9 决策 #18；⑤ 同步 Jacobi 保留为可选模式（`serial_descending=False`）。
 
