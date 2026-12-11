@@ -3,7 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.14+](https://img.shields.io/badge/python-3.14+-blue.svg)](https://www.python.org/downloads/)
 
-A Python implementation of the **symmetric relaxation (energy version) algorithm** for entire 2D cellular networks, built for **ellipse-packing simulation**: annealing drives every cell toward a self-symmetric, near-elliptical shape, and each cell is then fitted with an ellipse for packing analysis.
+A Python implementation of the **symmetric relaxation (energy version) algorithm** for entire 2D cellular networks. Simulation results support the **ellipse-packing hypothesis**: each cell relaxes toward a self-symmetric, near-elliptical shape and is then fitted with an ellipse.
 
 Design lineage: **geometry-based relaxation** (Xu 2021) → **mathematical-version symmetric annealing** (Xu et al. 2026) → **energy version** (this repo, a variational implementation of the mathematical version).
 
@@ -26,7 +26,7 @@ The design idea originates from the **mathematical-version symmetric annealing**
 
 $$E = E_{\text{cen}} + \lambda\,E_{\text{ang}},$$
 
-and is built for **ellipse-packing simulation**: minimizing $E_{\text{cen}}$ drives each cell toward a self-symmetric — in the ideal limit, a regular — polygon whose fitted ellipse is well-defined, so the equilibrated network serves as a clean arena for studying how ellipses pack (cell shape, orientation, and area statistics, approaching EMIP even from a uniform random Voronoi start).
+Preliminary simulations support the **ellipse-packing hypothesis**: minimizing $E_{\text{cen}}$ drives each cell toward a self-symmetric — in the ideal limit, a regular — polygon whose fitted ellipse is well-defined, so the annealed network (cell shape, orientation, and area statistics, approaching EMIP even from a uniform random Voronoi start) can serve as a clean arena for studying how ellipses pack.
 
 where $E_{\text{cen}}$ is the center-angle (cell-barycenter) term and $E_{\text{ang}}$ the vertex interior-angle term, with $k_{\text{center}}$ fixed to 1 so that $\lambda = k_{\text{angle}}/k_{\text{center}}$ is the sole dimensionless knob linking the method to the geometric version.
 
@@ -44,7 +44,7 @@ The weight $\lambda$ tunes the balance between the two symmetries: $\lambda=0$ k
 
 $$E = E_{\text{cen}} + \lambda\,E_{\text{ang}},$$
 
-本工具面向**椭圆堆积（ellipse packing）模拟**：$E_{\text{cen}}$ 的最小化使每个细胞趋于自对称——理想极限下为正则——多边形，其拟合椭圆有良好定义；退火平衡后的网络为研究椭圆如何堆积（细胞形状、取向与面积统计，即使从均匀随机维诺图出发也能逼近 EMIP）提供了干净的实验场。
+初步模拟结果**支持椭圆堆积（ellipse packing）假说**：$E_{\text{cen}}$ 的最小化使每个细胞趋于自对称——理想极限下为正则——多边形，其拟合椭圆有良好定义；退火平衡后的网络（细胞形状、取向与面积统计，即使从均匀随机维诺图出发也能逼近 EMIP）可用于椭圆堆积研究。
 
 其中 $E_{\text{cen}}$ 为中心角（细胞重心）项，$E_{\text{ang}}$ 为顶点内角项；$k_{\text{center}}$ 固定为 1，因此 $\lambda = k_{\text{angle}}/k_{\text{center}}$ 是连接该方法与几何版的唯一无量纲旋钮。
 

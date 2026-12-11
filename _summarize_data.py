@@ -88,8 +88,15 @@ CONFIG = {
 
 # ---- 环境变量覆盖（对照实验汇总用）----
 #   SUMMARY_BASE_DIR: 数据根目录（默认 data）
+#   SUMMARY_NETS:     逗号分隔网络名（默认 CONFIG 内置）
+#   SUMMARY_LAM_DIRS: 逗号分隔 λ/mu 目录标签（默认 CONFIG 内置；mu 实验传
+#                     "L0.1_mu0.01,L0.1_mu0.05,..." 直接匹配目录名中段）
 if os.environ.get('SUMMARY_BASE_DIR'):
     CONFIG['base_dir'] = os.environ['SUMMARY_BASE_DIR']
+if os.environ.get('SUMMARY_NETS'):
+    CONFIG['nets'] = [s.strip() for s in os.environ['SUMMARY_NETS'].split(',') if s.strip()]
+if os.environ.get('SUMMARY_LAM_DIRS'):
+    CONFIG['lam_dirs'] = [s.strip() for s in os.environ['SUMMARY_LAM_DIRS'].split(',') if s.strip()]
 
 # 只保留实际有数据的 λ（net_λ_rep{首个run} 目录存在），保持 lam_dirs/lam_values 对齐
 _present = [(d, v) for d, v in zip(CONFIG['lam_dirs'], CONFIG['lam_values'])
@@ -161,6 +168,27 @@ def three_way(rows, cfg):
     ncmc = [r for r in rows if int(r.get('layer', 0)) == cfg['mc_layer'] + 1]
     ic3 = [r for r in rows if int(r.get('layer', 0)) >= cfg['mc_layer'] + 2]
     return mc, ncmc, ic3
+
+# ============================================================================
+# EMIP 接近度
+# ============================================================================
+def emip_area(a, b, n):
+    """EMIP = 拟合椭圆的最大内接 n 边形（仿射正 n 边形）面积。
+    单位圆内接正 n 边形面积 (n/2)·sin(2π/n)，经仿射映射（det = a·b）到椭圆：
+    A_EMIP = (n/2)·sin(2π/n)·a·b。"""
+    return 0.5 * n * np.sin(2.0 * np.pi / n) * a * b
+
+def annotate_emip(rows):
+    """给 ellipse 行补 EMIP 字段：EMIP 面积与 ρ = A/A_EMIP（ρ→1 即逼近 EMIP）。"""
+    for row in rows:
+        a = row.get('a'); b = row.get('b'); nv = row.get('n')
+        try:
+            a = float(a); b = float(b); nv = int(nv)
+            if a > 0 and b > 0 and nv >= 3:
+                row['EMIP'] = emip_area(a, b, nv)
+                row['rho'] = float(row['A']) / row['EMIP']
+        except (TypeError, ValueError):
+            continue
 
 # ============================================================================
 # 发现 & 读取
@@ -411,6 +439,7 @@ def process_net(base, net, cfg, all_c1):
             ell.setdefault(lam, {})[it] = collect(base, net, lam, runs, it, phase, 'ellipse', cfg)
             ea.setdefault(lam, {})[it] = collect(base, net, lam, runs, it, phase, 'edgeAngle', cfg)
             mm.setdefault(lam, {})[it] = collect(base, net, lam, runs, it, phase, 'ME_MA', cfg)
+            annotate_emip(ell[lam][it])
 
     # ---- 分类 ----
     mc_ell, ic_ell = {}, {}
@@ -456,7 +485,7 @@ def process_net(base, net, cfg, all_c1):
             titles_raw += [f'{lam}_{phase_map[it]}_MC', f'{lam}_{phase_map[it]}_IC']
             data_raw += [mc_ell[lam][it], ic_ell[lam][it]]
     write_raw_block(ws, titles_raw, data_raw,
-                    ['run', 'No.', 'a', 'b', 'mn', 'n', 'P', 'A', 'layer'])
+                    ['run', 'No.', 'a', 'b', 'mn', 'n', 'P', 'A', 'EMIP', 'rho', 'layer'])
 
     # ===== delta_detail =====
     ws = wb.create_sheet('delta_detail')
@@ -504,6 +533,29 @@ def process_net(base, net, cfg, all_c1):
             r += 1
         r += 1
 
+    # Block A-3: EMIP 接近度 ρ = A/EMIP（init 合并, final × λ）
+    ws.cell(row=r, column=1, value='Block A-3: EMIP 接近度 ρ = A/EMIP（EMIP = 拟合椭圆最大内接 n 边形面积，ρ→1 越接近 EMIP）').font = TITLE_FONT
+    r += 1
+    headers_a3 = ['分类', 'init_均值', 'init_标准差']
+    for lam in lam_dirs:
+        headers_a3 += [f'{lam}_final_均值', f'{lam}_final_标准差']
+    for j, h in enumerate(headers_a3): style_header(ws.cell(row=r, column=j + 1, value=h))
+    r += 1
+    for sub_label, mask_fn in [('MC', lambda rr: int(rr.get('layer', 0)) == cfg['mc_layer']),
+                                ('IC', lambda rr: int(rr.get('layer', 0)) >= cfg['mc_layer'] + 1)]:
+        _write_cell(ws, r, 1, sub_label)
+        col = 2
+        m, s = mean_std([row.get('rho') for row in ell_init_pool if mask_fn(row)])
+        _write_cell(ws, r, col, m, '0.0000'); _write_cell(ws, r, col + 1, s, '0.0000')
+        col += 2
+        for lam in lam_dirs:
+            rows = [row for row in ell[lam][1] if mask_fn(row)]
+            m, s = mean_std([row.get('rho') for row in rows])
+            _write_cell(ws, r, col, m, '0.0000'); _write_cell(ws, r, col + 1, s, '0.0000')
+            col += 2
+        r += 1
+    r += 1
+
     # Block B-0: n 边形分布（init 合并）
     ws.cell(row=r, column=1, value='Block B-0: n 边形分布 (init 合并, MC/IC)').font = TITLE_FONT
     r += 1
@@ -525,8 +577,8 @@ def process_net(base, net, cfg, all_c1):
             r += 1
         r += 1
 
-    # Block B: P/A 按 n 分组（全 λ × 全阶段 × MC/IC）
-    for col_key, short in [('P', 'P'), ('A', 'A')]:
+    # Block B: P/A/ρ 按 n 分组（全 λ × 全阶段 × MC/IC）
+    for col_key, short in [('P', 'P'), ('A', 'A'), ('rho', 'rho(EMIP接近度)')]:
         ws.cell(row=r, column=1, value=f'Block B-{short}: {short} 按 n 分组').font = TITLE_FONT
         r += 1
         for lam in lam_dirs:

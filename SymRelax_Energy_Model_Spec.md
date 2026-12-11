@@ -13,6 +13,7 @@ Preliminary observations from batch annealing experiments (grid-perturbed / unif
 1. **Total area conserved, area redistributed**: energy-version annealing barely changes the network's total area, but significantly increases the mean area of MC (marginal cells) and decreases that of IC (internal cells), shifting the A(n) fitted lines for n-6 downward and for n-5 upward overall.
 2. **Proximity to EMIP**: energy-version annealing drives cell configurations very close to EMIP, even when the initial network is a uniform random Voronoi tessellation.
 3. **Solver-mode difference**: the line-search mode (serial descending Gauss–Seidel, default) reaches closer to EMIP than the fixed-step Euler mode.
+4. **Mean-shift correction recovers the von Neumann–Mullins rules**: subtracting each class's mean area change (the uniform drift pumped from IC toward MC) makes the residual ΔA cross zero near n≈6 for IC and near n≈5 for MC — the n−6 (IC) and n−5 (MC) rules re-emerge, matching the mathematical version.
 
 (This section is a summary of observed simulation results, not part of the normative spec; algorithm logic and formulas follow in the sections below.)
 
@@ -550,6 +551,7 @@ $0=\frac{d}{d\lambda}E(\lambda\mathbf r)\Big|_{\lambda=1}=\sum_v\nabla_{\mathbf 
 1. **总面积守恒、面积重分布**：能量版退火对网络总面积影响不大，但显著增大 MC（边缘细胞）平均面积、降低 IC（内部细胞）平均面积，进而导致 n-6 与 n-5 的 A(n) 拟合线分别整体下移与上移。
 2. **接近 EMIP**：能量版退火可使细胞构型非常接近 EMIP，即使初始网络是均匀随机维诺图也能达到。
 3. **求解模式差异**：线搜索（串行降序 Gauss–Seidel，默认）比固定步长欧拉法在 EMIP 接近度上更高。
+4. **平均幅度修正重现 n−6 与 n−5 规则**：扣除各类平均面积变化（MC 增、IC 减的均匀漂移）后，残差 ΔA 的过零点在 IC 上回到 n≈6、在 MC 上回到 n≈5——von Neumann–Mullins 的 n−6（IC）与 n−5（MC）规则重现，与数学版一致。
 
 （本节为模拟现象摘要，非规范正文；算法逻辑与公式见后续各节。）
 
