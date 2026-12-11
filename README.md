@@ -3,7 +3,9 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.14+](https://img.shields.io/badge/python-3.14+-blue.svg)](https://www.python.org/downloads/)
 
-A Python implementation of the **symmetric relaxation (energy version) algorithm** for entire 2D cellular networks. 
+A Python implementation of the **symmetric relaxation (energy version) algorithm** for entire 2D cellular networks, built for **ellipse-packing simulation**: annealing drives every cell toward a self-symmetric, near-elliptical shape, and each cell is then fitted with an ellipse for packing analysis.
+
+Design lineage: **geometry-based relaxation** (Xu 2021) → **mathematical-version symmetric annealing** (Xu et al. 2026) → **energy version** (this repo, a variational implementation of the mathematical version).
 
 Based on:
 
@@ -20,9 +22,11 @@ Based on:
 
 **Energy-Version Symmetric Relaxation for 2D Cellular Network — A Brief Introduction**
 
-The energy-version symmetric relaxation algorithm was produced by **Kai Xu** with the assistance of the **Hy4 large language model (LLM)**, converting the mathematical-version symmetric relaxation algorithm (Xu et al. 2026, arXiv:2606.18604) into an energy version; it relaxes a 2D cellular network toward physical equilibrium by minimizing a single scalar energy
+The design idea originates from the **mathematical-version symmetric annealing** (Xu et al. 2026, arXiv:2606.18604), which upgrades the geometry-based relaxation algorithm of Xu (2021) from empirical geometric rules into a variational principle. The energy version — produced by **Kai Xu** with the assistance of the **Hy4 large language model (LLM)** — is a variational implementation of that mathematical version: it relaxes a 2D cellular network toward physical equilibrium by minimizing a single scalar energy
 
 $$E = E_{\text{cen}} + \lambda\,E_{\text{ang}},$$
+
+and is built for **ellipse-packing simulation**: minimizing $E_{\text{cen}}$ drives each cell toward a self-symmetric — in the ideal limit, a regular — polygon whose fitted ellipse is well-defined, so the equilibrated network serves as a clean arena for studying how ellipses pack (cell shape, orientation, and area statistics, approaching EMIP even from a uniform random Voronoi start).
 
 where $E_{\text{cen}}$ is the center-angle (cell-barycenter) term and $E_{\text{ang}}$ the vertex interior-angle term, with $k_{\text{center}}$ fixed to 1 so that $\lambda = k_{\text{angle}}/k_{\text{center}}$ is the sole dimensionless knob linking the method to the geometric version.
 
@@ -36,9 +40,11 @@ The weight $\lambda$ tunes the balance between the two symmetries: $\lambda=0$ k
 
 **能量版二维细胞网络对称退火方法 —— 简介**
 
-能量版对称退火算法由 Kai Xu 借助 Hy4 大语言模型（LLM）将数学版对称退火算法（Xu et al. 2026, arXiv:2606.18604）转换为能量版得到；它通过最小化一个标量能量，将二维细胞网络退火到物理平衡态：
+设计思路源自**数学版对称退火**（Xu et al. 2026, arXiv:2606.18604）——它将 Xu (2021) 的几何版松弛算法从经验几何规则升级为变分原理。能量版由 Kai Xu 借助 Hy4 大语言模型（LLM）实现，是数学版的变分实现：通过最小化一个标量能量，将二维细胞网络退火到物理平衡态：
 
 $$E = E_{\text{cen}} + \lambda\,E_{\text{ang}},$$
+
+本工具面向**椭圆堆积（ellipse packing）模拟**：$E_{\text{cen}}$ 的最小化使每个细胞趋于自对称——理想极限下为正则——多边形，其拟合椭圆有良好定义；退火平衡后的网络为研究椭圆如何堆积（细胞形状、取向与面积统计，即使从均匀随机维诺图出发也能逼近 EMIP）提供了干净的实验场。
 
 其中 $E_{\text{cen}}$ 为中心角（细胞重心）项，$E_{\text{ang}}$ 为顶点内角项；$k_{\text{center}}$ 固定为 1，因此 $\lambda = k_{\text{angle}}/k_{\text{center}}$ 是连接该方法与几何版的唯一无量纲旋钮。
 
