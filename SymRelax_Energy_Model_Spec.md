@@ -15,6 +15,18 @@ Preliminary observations from batch annealing experiments (grid-perturbed / unif
 3. **Solver-mode difference**: the line-search mode (serial descending Gauss–Seidel, default) reaches closer to EMIP than the fixed-step Euler mode.
 4. **Mean-shift correction recovers the von Neumann–Mullins rules**: subtracting each class's mean area change (the uniform drift pumped from IC toward MC) makes the residual ΔA cross zero near n≈6 for IC and near n≈5 for MC — the n−6 (IC) and n−5 (MC) rules re-emerge, matching the mathematical version.
 
+**Preliminary figures** (script: `_plot_preliminary_results.py`; Figs. 1–3 use the typical setting grid10, λ=1, μ=0.1, line search (ls), 3 reps; Figs. 4–5 use the λ/μ sweep summaries):
+
+![Figure 1 — Area redistribution: MC / NC-MC / other IC before vs after annealing](results/figures/fig1_area_redistribution_en.png)
+
+![Figure 2 — V2 mean-shift correction vs uncorrected ΔA: the n−6 (IC) and n−5 (MC) rules are recovered](results/figures/fig2_n_rule_correction_en.png)
+
+![Figure 3 — EMIP proximity ρ = A/A_EMIP before vs after annealing, pooled and by n](results/figures/fig3_emip_rho_en.png)
+
+![Figure 4 — λ and μ sweeps (ls mode): EMIP proximity ρ and the n−⟨n⟩ rule slope C1](results/figures/fig4_lambda_mu_sweep_en.png)
+
+![Figure 5 — Line search (ls) vs fixed-step Euler (eu) across the λ and μ sweeps](results/figures/fig5_line_search_vs_euler_en.png)
+
 (This section is a summary of observed simulation results, not part of the normative spec; algorithm logic and formulas follow in the sections below.)
 
 ***
@@ -552,6 +564,18 @@ $0=\frac{d}{d\lambda}E(\lambda\mathbf r)\Big|_{\lambda=1}=\sum_v\nabla_{\mathbf 
 2. **接近 EMIP**：能量版退火可使细胞构型非常接近 EMIP，即使初始网络是均匀随机维诺图也能达到。
 3. **求解模式差异**：线搜索（串行降序 Gauss–Seidel，默认）比固定步长欧拉法在 EMIP 接近度上更高。
 4. **平均幅度修正重现 n−6 与 n−5 规则**：扣除各类平均面积变化（MC 增、IC 减的均匀漂移）后，残差 ΔA 的过零点在 IC 上回到 n≈6、在 MC 上回到 n≈5——von Neumann–Mullins 的 n−6（IC）与 n−5（MC）规则重现，与数学版一致。
+
+**初步结果图**（绘图脚本：`_plot_preliminary_results.py`；图 1–3 为典型组 grid10, λ=1, μ=0.1, 线搜索 (ls), 3 reps；图 4–5 取自 λ/μ 扫描汇总）：
+
+![图1 — 面积重分布：MC / NC-MC / 其他 IC 退火前后平均面积与逐细胞 ΔA](results/figures/fig1_area_redistribution_zh.png)
+
+![图2 — V2 平均幅度校正 vs 未校正 ΔA：n−6（IC）与 n−5（MC）规则重现](results/figures/fig2_n_rule_correction_zh.png)
+
+![图3 — EMIP 接近度 ρ = A/A_EMIP 退火前后对比（总体分布与按 n）](results/figures/fig3_emip_rho_zh.png)
+
+![图4 — λ 与 μ 扫描（ls 模式）：EMIP 接近度 ρ 与 n−⟨n⟩ 规则斜率 C1](results/figures/fig4_lambda_mu_sweep_zh.png)
+
+![图5 — 线搜索 (ls) 与固定步长欧拉 (eu) 在 λ/μ 扫描下的对比](results/figures/fig5_line_search_vs_euler_zh.png)
 
 （本节为模拟现象摘要，非规范正文；算法逻辑与公式见后续各节。）
 
